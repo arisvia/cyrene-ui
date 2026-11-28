@@ -78,11 +78,12 @@ export const Empty: Component<EmptyProps> = props => {
   )
 }
 
-export const Spinner: Component<{ size?: ControlSize }> = props => {
+export const Spinner: Component<{ size?: ControlSize; tone?: 'accent' | 'current'; class?: string }> = props => {
   const sizes = { sm: 'h-3.5 w-3.5', md: 'h-4 w-4', lg: 'h-5 w-5' }
+  const toneClass = () => (props.tone === 'current' ? 'border-current/25 border-t-current' : 'border-subtle border-t-accent')
   return (
     <div
-      class={`${sizes[props.size ?? 'md']} shrink-0 rounded-full border-2 border-subtle border-t-accent animate-spin`}
+      class={`${sizes[props.size ?? 'md']} shrink-0 rounded-full border-2 ${toneClass()} animate-spin ${props.class ?? ''}`}
       aria-hidden="true"
     />
   )

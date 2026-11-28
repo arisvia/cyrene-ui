@@ -45,7 +45,7 @@ export const Button: Component<ButtonProps> = props => {
       {...others}
     >
       <Show when={local.loading}>
-        <Spinner size={local.size} />
+        <Spinner size={local.size} tone="current" />
       </Show>
       {local.children}
     </button>
@@ -83,7 +83,7 @@ export const IconButton: Component<IconButtonProps> = props => {
       {...others}
     >
       <Show when={local.loading} fallback={local.children}>
-        <Spinner size={local.size === 'xs' || local.size === 'sm' ? 'sm' : 'md'} />
+        <Spinner size={local.size === 'xs' || local.size === 'sm' ? 'sm' : 'md'} tone="current" />
       </Show>
     </button>
   )

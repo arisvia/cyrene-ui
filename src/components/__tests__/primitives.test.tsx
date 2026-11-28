@@ -13,6 +13,7 @@ import {
   Input,
   Modal,
   NumberInput,
+  PageHeader,
   Segmented,
   SegmentedControl,
   Select,
@@ -39,8 +40,24 @@ describe('Button & IconButton', () => {
     const btn = getByRole('button') as HTMLButtonElement
     expect(btn.disabled).toBe(true)
     expect(btn.getAttribute('aria-busy')).toBe('true')
+    const spinner = btn.querySelector('.animate-spin')!
+    expect(spinner.classList.contains('border-t-current')).toBe(true)
+    expect(spinner.classList.contains('border-t-accent')).toBe(false)
     fireEvent.click(btn)
     expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('uses safe stickyTop default on PageHeader sticky mode and respects custom stickyTop', () => {
+    const { container } = render(() => (
+      <>
+        <PageHeader sticky title="Default Sticky" />
+        <PageHeader sticky stickyTop="top-19" title="Custom Topbar Offset" />
+      </>
+    ))
+    const headers = container.querySelectorAll('header')
+    expect(headers[0].classList.contains('top-3')).toBe(true)
+    expect(headers[0].classList.contains('top-19')).toBe(false)
+    expect(headers[1].classList.contains('top-19')).toBe(true)
   })
 
   it('renders IconButton sizes cleanly', () => {
