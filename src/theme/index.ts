@@ -216,6 +216,77 @@ export function createThemeStore(options: CreateThemeStoreOptions = {}): ThemeSt
   })
 }
 
+export function applyStoredTheme(options: { storagePrefix?: string; wallpaperConfigKey?: string } = {}): void {
+  if (typeof document === 'undefined' || !document.documentElement) return
+  const prefix = options.storagePrefix ?? 'cyrene'
+  const modeKey = `${prefix}-theme`
+  const colorKey = `${prefix}-theme-color`
+  const wallpaperKey = options.wallpaperConfigKey ?? `${prefix}_wallpaper_config`
+
+  const savedMode = safeGetItem(modeKey)
+  if (savedMode === 'light') {
+    document.documentElement.classList.add('light')
+  } else if (savedMode === 'dark') {
+    document.documentElement.classList.remove('light')
+  }
+
+  const savedColor = safeGetItem(colorKey)
+  if (savedColor) {
+    document.documentElement.dataset.themeColor = savedColor
+  }
+
+  try {
+    const rawBg = safeGetItem(wallpaperKey)
+    if (!rawBg) return
+    const bgCfg = JSON.parse(rawBg) as {
+      enabled?: boolean
+      surfaceAlpha?: number | string
+      glassBlur?: number | string
+    } | null
+    if (bgCfg?.enabled) {
+      document.documentElement.classList.add('custom-background')
+      if (bgCfg.surfaceAlpha !== undefined) {
+        document.documentElement.style.setProperty('--app-surface-alpha', String(bgCfg.surfaceAlpha))
+      }
+      if (bgCfg.glassBlur !== undefined) {
+        const blur = `${bgCfg.glassBlur}px`
+        document.documentElement.style.setProperty('--app-glass-blur', blur)
+        document.documentElement.style.setProperty('--glass-blur', blur)
+        document.documentElement.style.setProperty('--blur-lg', blur)
+        document.documentElement.style.setProperty('--blur-md', blur)
+      }
+    }
+  } catch {}
+}
+
+export function generateThemeInitScript(options: { storagePrefix?: string; wallpaperConfigKey?: string } = {}): string {
+  const prefix = JSON.stringify(options.storagePrefix ?? 'cyrene')
+  const wallpaperKey = JSON.stringify(options.wallpaperConfigKey ?? `${options.storagePrefix ?? 'cyrene'}_wallpaper_config`)
+  return [
+    '(function () {',
+    '  try {',
+    `    var p = ${prefix};`,
+    `    var wk = ${wallpaperKey};`,
+    '    if (localStorage.getItem(p + "-theme") === "light") document.documentElement.classList.add("light");',
+    '    var tc = localStorage.getItem(p + "-theme-color");',
+    '    if (tc) document.documentElement.dataset.themeColor = tc;',
+    '    var bgCfg = JSON.parse(localStorage.getItem(wk) || "{}");',
+    '    if (bgCfg && bgCfg.enabled) {',
+    '      document.documentElement.classList.add("custom-background");',
+    '      if (bgCfg.surfaceAlpha) document.documentElement.style.setProperty("--app-surface-alpha", String(bgCfg.surfaceAlpha));',
+    '      if (bgCfg.glassBlur !== undefined) {',
+    '        var blur = bgCfg.glassBlur + "px";',
+    '        document.documentElement.style.setProperty("--app-glass-blur", blur);',
+    '        document.documentElement.style.setProperty("--glass-blur", blur);',
+    '        document.documentElement.style.setProperty("--blur-lg", blur);',
+    '        document.documentElement.style.setProperty("--blur-md", blur);',
+    '      }',
+    '    }',
+    '  } catch (e) {}',
+    '})();',
+  ].join('\n')
+}
+
 let _defaultThemeStore: ThemeStore | null = null
 
 export function useThemeStore(): ThemeStore {

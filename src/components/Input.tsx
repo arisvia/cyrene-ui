@@ -221,6 +221,7 @@ export interface NumberInputProps {
   step?: number
   size?: ControlSize
   disabled?: boolean
+  invalid?: boolean
   placeholder?: string
   ariaLabel?: string
   class?: string
@@ -250,6 +251,8 @@ export const NumberInput: Component<NumberInputProps> = props => {
   return (
     <div
       class={`ui-field inline-flex items-stretch rounded-control overflow-hidden ${controlSizes[props.size ?? 'md']} ${
+        props.invalid ? 'border-danger!' : ''
+      } ${
         props.disabled ? 'opacity-50 cursor-not-allowed' : ''
       } ${props.class ?? ''}`}
     >
@@ -269,6 +272,7 @@ export const NumberInput: Component<NumberInputProps> = props => {
         max={props.max}
         step={step()}
         disabled={props.disabled}
+        aria-invalid={props.invalid || undefined}
         placeholder={props.placeholder}
         aria-label={props.ariaLabel}
         onInput={e => {

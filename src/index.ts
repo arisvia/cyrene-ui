@@ -10,6 +10,8 @@ export * from './components/Overlay'
 export * from './components/Navigation'
 export * from './components/DataDisplay'
 export * from './components/FileUpload'
+export * from './components/CommandPalette'
+export * from './components/AppShell'
 
 export * from './icons'
 export * from './locale'

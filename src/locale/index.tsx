@@ -37,6 +37,14 @@ export interface UIMessages {
   hidePassword: string
   decrease: string
   increase: string
+  commandPlaceholder: string
+  noCommands: string
+  clearAll: string
+  selectedCount: (n: number) => string
+  openMenu: string
+  collapseSidebar: string
+  expandSidebar: string
+  searchIcons: string
 }
 
 export const zhCNMessages: UIMessages = {
@@ -74,6 +82,14 @@ export const zhCNMessages: UIMessages = {
   hidePassword: '隐藏密码',
   decrease: '减少',
   increase: '增加',
+  commandPlaceholder: '输入命令或搜索页面...',
+  noCommands: '未找到匹配的命令',
+  clearAll: '清空全部',
+  selectedCount: n => `已选 ${n} 项`,
+  openMenu: '打开菜单',
+  collapseSidebar: '收起侧边栏',
+  expandSidebar: '展开侧边栏',
+  searchIcons: '搜索图标名称...',
 }
 
 export const enUSMessages: UIMessages = {
@@ -111,6 +127,14 @@ export const enUSMessages: UIMessages = {
   hidePassword: 'Hide password',
   decrease: 'Decrease',
   increase: 'Increase',
+  commandPlaceholder: 'Type a command or search...',
+  noCommands: 'No matching commands',
+  clearAll: 'Clear all',
+  selectedCount: n => `${n} selected`,
+  openMenu: 'Open menu',
+  collapseSidebar: 'Collapse sidebar',
+  expandSidebar: 'Expand sidebar',
+  searchIcons: 'Search icons...',
 }
 
 const LOCALE_BUNDLES: Record<UILocale, UIMessages> = {

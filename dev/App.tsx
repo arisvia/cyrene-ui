@@ -1,4 +1,5 @@
-import { For, createSignal } from 'solid-js'
+import { For, createMemo, createSignal, type Component } from 'solid-js'
+import * as Icons from '../src/icons'
 import {
   Accordion,
   Alert,
@@ -10,7 +11,9 @@ import {
   Checkbox,
   CircularProgress,
   CodeBlock,
+  CommandPalette,
   ConfirmDialogHost,
+  ContextMenu,
   CopyButton,
   DataTable,
   Divider,
@@ -20,27 +23,17 @@ import {
   Field,
   FileUpload,
   Hint,
-  IconActivity,
-  IconCheck,
-  IconCode,
-  IconHome,
-  IconLayers,
-  IconMoreVertical,
-  IconPlus,
-  IconSearch,
-  IconSettings,
-  IconSparkles,
-  IconSun,
-  IconMoon,
   IconButton,
   Input,
   Kbd,
   KeyValue,
   LoadState,
   Modal,
+  MultiSelect,
   NumberInput,
   PageHeader,
   Pagination,
+  Popover,
   Progress,
   RadioGroup,
   SegmentedControl,
@@ -61,8 +54,10 @@ import {
   UnsavedChangesBar,
   alert,
   confirm,
+  copyToClipboard,
   toast,
   useThemeStore,
+  type IconProps,
   type UILocale,
 } from '../src'
 
@@ -80,17 +75,24 @@ const DEMO_ROWS: DemoRow[] = [
   { id: '3', name: 'antigravity', protocol: 'Gemini Native', latency: 295, status: 'paused' },
 ]
 
+const ICON_ENTRIES = Object.entries(Icons).filter(
+  (entry): entry is [string, Component<IconProps>] =>
+    entry[0].startsWith('Icon') && typeof entry[1] === 'function',
+)
+
 export default function App() {
   const theme = useThemeStore()
   const [locale, setLocale] = createSignal<UILocale>('zh-CN')
-  const [section, setSection] = createSignal<'inputs' | 'overlay' | 'data' | 'feedback'>('inputs')
+  const [section, setSection] = createSignal<'inputs' | 'overlay' | 'data' | 'feedback' | 'icons'>('inputs')
 
   const [textVal, setTextVal] = createSignal('sk-cyrene-demo-token')
   const [pwdVal, setPwdVal] = createSignal('secret-passphrase')
   const [areaVal, setAreaVal] = createSignal('Supports multi-line input and character counting.')
   const [numVal, setNumVal] = createSignal(3)
   const [selectVal, setSelectVal] = createSignal('lossless')
+  const [multiVal, setMultiVal] = createSignal(['qoder-cn', 'codebuddy-cn'])
   const [radioVal, setRadioVal] = createSignal('chat')
+  const [segVal, setSegVal] = createSignal('balanced')
   const [toggleVal, setToggleVal] = createSignal(true)
   const [checkVal, setCheckVal] = createSignal(true)
   const [sliderVal, setSliderVal] = createSignal(72)
@@ -99,13 +101,21 @@ export default function App() {
 
   const [modalOpen, setModalOpen] = createSignal(false)
   const [drawerOpen, setDrawerOpen] = createSignal(false)
+  const [cmdOpen, setCmdOpen] = createSignal(false)
   const [page, setPage] = createSignal(2)
   const [sortDir, setSortDir] = createSignal<'asc' | 'desc'>('asc')
   const [file, setFile] = createSignal<File | null>(null)
   const [loadReady, setLoadReady] = createSignal(true)
+  const [iconQuery, setIconQuery] = createSignal('')
 
   const sortedRows = () =>
     [...DEMO_ROWS].sort((a, b) => (sortDir() === 'asc' ? a.latency - b.latency : b.latency - a.latency))
+
+  const filteredIcons = createMemo(() => {
+    const q = iconQuery().trim().toLowerCase()
+    if (!q) return ICON_ENTRIES
+    return ICON_ENTRIES.filter(([name]) => name.toLowerCase().includes(q))
+  })
 
   return (
     <UIProvider locale={locale()}>
@@ -118,6 +128,11 @@ export default function App() {
             badge={<Badge tone="indigo">v0.1.0</Badge>}
             actions={
               <div class="flex items-center gap-2 flex-wrap">
+                <Button size="sm" variant="secondary" onClick={() => setCmdOpen(true)}>
+                  <Icons.IconSearch size={13} />
+                  <span>Command</span>
+                  <Kbd>Ctrl+K</Kbd>
+                </Button>
                 <div class="flex items-center gap-1.5 mr-1">
                   <For each={theme.colorOptions}>
                     {opt => (
@@ -147,7 +162,7 @@ export default function App() {
                   aria-label="Toggle theme mode"
                   onClick={e => theme.toggleMode(e)}
                 >
-                  {theme.mode() === 'light' ? <IconMoon size={16} /> : <IconSun size={16} />}
+                  {theme.mode() === 'light' ? <Icons.IconMoon size={16} /> : <Icons.IconSun size={16} />}
                 </IconButton>
               </div>
             }
@@ -156,24 +171,25 @@ export default function App() {
               value={section()}
               onChange={setSection}
               items={[
-                { value: 'inputs', label: '表单与输入', icon: <IconSettings size={14} /> },
-                { value: 'overlay', label: '浮层与交互', icon: <IconLayers size={14} /> },
-                { value: 'data', label: '数据展示', icon: <IconCode size={14} /> },
-                { value: 'feedback', label: '反馈与导航', icon: <IconSparkles size={14} />, badge: 'New' },
+                { value: 'inputs', label: '表单与输入', icon: <Icons.IconSettings size={14} /> },
+                { value: 'overlay', label: '浮层与菜单', icon: <Icons.IconLayers size={14} /> },
+                { value: 'data', label: '数据展示', icon: <Icons.IconCode size={14} /> },
+                { value: 'feedback', label: '反馈与导航', icon: <Icons.IconSparkles size={14} /> },
+                { value: 'icons', label: '图标画廊', icon: <Icons.IconPalette size={14} />, badge: ICON_ENTRIES.length },
               ]}
             />
           </PageHeader>
 
           <TabTransition
             value={section()}
-            order={['inputs', 'overlay', 'data', 'feedback']}
+            order={['inputs', 'overlay', 'data', 'feedback', 'icons']}
             views={{
               inputs: () => (
                 <div class="space-y-6">
                   <Card class="p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                      <h2 class="text-sm font-semibold">Buttons, Copy & Kbd</h2>
-                      <Hint text="Standard button variants share consistent heights via controlSizes." />
+                      <h2 class="text-sm font-semibold">Buttons, Segmented (Sliding), Copy & Kbd</h2>
+                      <Hint text="Tooltips & Hints render inside Portal so card edges never clip them." />
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5">
                       <Button variant="primary" size="sm">Primary SM</Button>
@@ -184,19 +200,30 @@ export default function App() {
                       <CopyButton text="https://github.com/arisvia/cyrene-ui" label="Copy Repo" />
                       <Divider orientation="vertical" class="h-5" />
                       <span class="text-xs text-muted inline-flex items-center gap-1">
-                        Save <Kbd>Ctrl</Kbd> + <Kbd>S</Kbd>
+                        Command <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd>
                       </span>
                     </div>
+                    <SegmentedControl
+                      block
+                      size="md"
+                      value={segVal()}
+                      onChange={setSegVal}
+                      options={[
+                        { value: 'lossless', label: 'Lossless', icon: <Icons.IconCheck size={14} /> },
+                        { value: 'balanced', label: 'Balanced', icon: <Icons.IconSliders size={14} /> },
+                        { value: 'aggressive', label: 'Aggressive', icon: <Icons.IconZap size={14} /> },
+                      ]}
+                    />
                   </Card>
 
                   <Card class="p-5 space-y-4">
-                    <h2 class="text-sm font-semibold">Inputs, NumberInput, Select & TagInput</h2>
+                    <h2 class="text-sm font-semibold">Inputs, Select (Grouped), MultiSelect & TagInput</h2>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <Field label="Search / Clearable Input" required hint="Includes prefix slot & clear button">
                         <Input
                           value={textVal()}
                           onInput={v => { setTextVal(v); setDirty(true) }}
-                          prefix={<IconSearch size={14} />}
+                          prefix={<Icons.IconSearch size={14} />}
                           clearable
                         />
                       </Field>
@@ -208,19 +235,35 @@ export default function App() {
                           onInput={setPwdVal}
                         />
                       </Field>
-                      <Field label="Select with Keyboard Nav">
+                      <Field label="Grouped Select (Keyboard Scroll)">
                         <Select
                           value={selectVal()}
                           onChange={v => { setSelectVal(v); setDirty(true) }}
                           options={[
-                            { value: 'lossless', label: 'Lossless Clean', badge: 'SAFE', description: 'Only strips ANSI & blank lines' },
-                            { value: 'balanced', label: 'Balanced Trim', badge: 'STD' },
-                            { value: 'aggressive', label: 'Aggressive', badge: 'MAX' },
+                            { group: 'Safe', value: 'lossless', label: 'Lossless Clean', badge: 'SAFE', description: 'Only strips ANSI & blank lines' },
+                            { group: 'Compression', value: 'balanced', label: 'Balanced Trim', badge: 'STD' },
+                            { group: 'Compression', value: 'aggressive', label: 'Aggressive', badge: 'MAX' },
+                          ]}
+                        />
+                      </Field>
+                      <Field label="MultiSelect Filter">
+                        <MultiSelect
+                          values={multiVal()}
+                          onChange={v => { setMultiVal(v); setDirty(true) }}
+                          placeholder="Select relays..."
+                          options={[
+                            { group: 'OAuth Relays', value: 'qoder-cn', label: 'Qoder (CN)', badge: 'OAuth' },
+                            { group: 'OAuth Relays', value: 'codebuddy-cn', label: 'CodeBuddy (CN)', badge: 'OAuth' },
+                            { group: 'OAuth Relays', value: 'antigravity', label: 'Antigravity', badge: 'Gemini' },
+                            { group: 'API Direct', value: 'deepseek', label: 'DeepSeek', badge: 'API' },
                           ]}
                         />
                       </Field>
                       <Field label="Number Stepper (1 - 10)">
                         <NumberInput value={numVal()} onChange={setNumVal} min={1} max={10} />
+                      </Field>
+                      <Field label="Invalid State Example" error="Please enter a valid positive number">
+                        <NumberInput value={0} onChange={() => {}} min={1} invalid />
                       </Field>
                     </div>
                     <Field label="TagInput with Quick Suggestions">
@@ -265,49 +308,77 @@ export default function App() {
                 </div>
               ),
               overlay: () => (
-                <Card class="p-5 space-y-5">
-                  <h2 class="text-sm font-semibold">Modal, Drawer, Confirm Queue & DropdownMenu</h2>
-                  <div class="flex flex-wrap items-center gap-3">
-                    <Button variant="primary" onClick={() => setModalOpen(true)}>Open Modal</Button>
-                    <Button variant="secondary" onClick={() => setDrawerOpen(true)}>Open Drawer</Button>
-                    <Button
-                      variant="danger"
-                      onClick={async () => {
-                        const ok = await confirm({ message: 'Queue-safe confirm dialog. Proceed?', variant: 'danger' })
-                        if (ok) toast.success('Confirmed')
-                      }}
-                    >
-                      Trigger Confirm
-                    </Button>
-                    <Button
-                      onClick={() => alert('Alert dialog merged from subrefine + queue support.', 'Notice')}
-                    >
-                      Trigger Alert
-                    </Button>
-                    <DropdownMenu
-                      trigger={
-                        <Button variant="secondary">
-                          <span>Actions</span>
-                          <IconMoreVertical size={14} />
-                        </Button>
-                      }
-                      items={[
-                        { label: 'New Item', icon: <IconPlus size={13} />, shortcut: '⌘N', onSelect: () => toast.info('Selected New Item') },
-                        { label: 'Mark Done', icon: <IconCheck size={13} />, onSelect: () => toast.success('Marked Done') },
-                        { divider: true },
-                        { label: 'Delete Entry', danger: true, onSelect: () => toast.warning('Delete clicked') },
-                      ]}
-                    />
-                    <Tooltip content="Floating accessible tooltip on hover & focus">
-                      <Button variant="ghost">Hover / Focus Tooltip</Button>
-                    </Tooltip>
-                  </div>
-                </Card>
+                <div class="space-y-5">
+                  <Card class="p-5 space-y-5">
+                    <h2 class="text-sm font-semibold">Modal, Drawer, Popover, DropdownMenu & Confirm Queue</h2>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <Button variant="primary" onClick={() => setModalOpen(true)}>Open Modal</Button>
+                      <Button variant="secondary" onClick={() => setDrawerOpen(true)}>Open Drawer</Button>
+                      <Popover
+                        trigger={<Button variant="secondary">Open Popover</Button>}
+                        content={close => (
+                          <div class="space-y-3">
+                            <div class="text-xs font-semibold text-foreground">Quick Filter Popover</div>
+                            <Checkbox checked={checkVal()} onChange={setCheckVal} label="Include OAuth relays" />
+                            <div class="flex justify-end gap-2 pt-1">
+                              <Button size="sm" variant="primary" onClick={close}>Apply</Button>
+                            </div>
+                          </div>
+                        )}
+                      />
+                      <Button
+                        variant="danger"
+                        onClick={async () => {
+                          const ok = await confirm({ message: 'Queue-safe confirm dialog. Proceed?', variant: 'danger' })
+                          if (ok) toast.success('Confirmed')
+                        }}
+                      >
+                        Trigger Confirm
+                      </Button>
+                      <Button
+                        onClick={() => alert('Alert dialog merged from subrefine + queue support.', 'Notice')}
+                      >
+                        Trigger Alert
+                      </Button>
+                      <DropdownMenu
+                        trigger={
+                          <Button variant="secondary">
+                            <span>Actions</span>
+                            <Icons.IconMoreVertical size={14} />
+                          </Button>
+                        }
+                        items={[
+                          { label: 'New Item', icon: <Icons.IconPlus size={13} />, shortcut: '⌘N', onSelect: () => toast.info('Selected New Item') },
+                          { label: 'Mark Done', icon: <Icons.IconCheck size={13} />, onSelect: () => toast.success('Marked Done') },
+                          { divider: true },
+                          { label: 'Delete Entry', danger: true, onSelect: () => toast.warning('Delete clicked') },
+                        ]}
+                      />
+                      <Tooltip content="Portal Tooltip automatically avoids clipping & flips on viewport edges">
+                        <Button variant="ghost">Hover / Focus Tooltip</Button>
+                      </Tooltip>
+                    </div>
+                  </Card>
+
+                  <ContextMenu
+                    items={[
+                      { label: 'Copy Identifier', icon: <Icons.IconClipboard size={13} />, onSelect: () => toast.success('Copied!') },
+                      { label: 'Inspect Details', icon: <Icons.IconEye size={13} />, onSelect: () => setDrawerOpen(true) },
+                      { divider: true },
+                      { label: 'Reset Row', danger: true, icon: <Icons.IconRotateCcw size={13} />, onSelect: () => toast.warning('Reset clicked') },
+                    ]}
+                  >
+                    <Card hover class="p-6 text-center border-dashed">
+                      <div class="text-xs font-medium text-foreground">Right-Click ContextMenu Zone</div>
+                      <div class="text-[11px] text-faint mt-1">Right-click anywhere inside this card to open the native-style Liquid Glass menu.</div>
+                    </Card>
+                  </ContextMenu>
+                </div>
               ),
               data: () => (
                 <div class="space-y-5">
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <StatCard label="Requests / 24h" value="12,480" trend={{ label: '+14.2%', tone: 'green' }} icon={<IconActivity size={18} />} />
+                    <StatCard label="Requests / 24h" value="12,480" trend={{ label: '+14.2%', tone: 'green' }} icon={<Icons.IconActivity size={18} />} />
                     <StatCard label="Avg Latency" value="415 ms" hint="P50 upstream completion latency" />
                     <StatCard label="Active Relays" value="4 / 5" trend={{ label: 'Healthy', tone: 'indigo' }} />
                   </div>
@@ -352,7 +423,7 @@ export default function App() {
                   <Card class="p-5 space-y-4">
                     <Breadcrumb
                       items={[
-                        { label: 'Home', icon: <IconHome size={12} />, onClick: () => setSection('inputs') },
+                        { label: 'Home', icon: <Icons.IconHome size={12} />, onClick: () => setSection('inputs') },
                         { label: 'Components', onClick: () => setSection('data') },
                         { label: 'Feedback & Navigation' },
                       ]}
@@ -383,9 +454,58 @@ export default function App() {
                   </Card>
                 </div>
               ),
+              icons: () => (
+                <Card class="p-5 space-y-4">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 class="text-sm font-semibold">Stroke Icon Gallery ({filteredIcons().length} / {ICON_ENTRIES.length})</h2>
+                      <p class="text-xs text-faint mt-0.5">Click any icon card to copy JSX tag.</p>
+                    </div>
+                    <Input
+                      value={iconQuery()}
+                      onInput={setIconQuery}
+                      placeholder="Search icons (e.g. Chevron, Eye, Sparkles)..."
+                      prefix={<Icons.IconSearch size={14} />}
+                      clearable
+                      class="sm:w-64"
+                    />
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+                    <For each={filteredIcons()}>
+                      {([name, IconComp]) => (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await copyToClipboard(`<${name} />`)
+                            if (ok) toast.success(`Copied <${name} />`)
+                          }}
+                          class="ui-control flex flex-col items-center justify-center gap-2 p-3 rounded-xl border border-subtle bg-control hover:bg-hover hover:border-glass-border-hover cursor-pointer text-center"
+                        >
+                          <IconComp size={20} class="text-accent" />
+                          <span class="font-mono text-[10px] text-muted truncate w-full">{name}</span>
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </Card>
+              ),
             }}
           />
         </div>
+
+        <CommandPalette
+          open={cmdOpen()}
+          onOpen={() => setCmdOpen(true)}
+          onClose={() => setCmdOpen(false)}
+          enableShortcut
+          items={[
+            { id: 'tab-inputs', group: 'Sections', label: 'Form & Input Controls', icon: <Icons.IconSettings size={15} />, onSelect: () => setSection('inputs') },
+            { id: 'tab-overlay', group: 'Sections', label: 'Overlays, Popover & ContextMenu', icon: <Icons.IconLayers size={15} />, onSelect: () => setSection('overlay') },
+            { id: 'tab-data', group: 'Sections', label: 'DataTable & Cards', icon: <Icons.IconCode size={15} />, onSelect: () => setSection('data') },
+            { id: 'tab-icons', group: 'Sections', label: 'Icon Gallery (58 Icons)', icon: <Icons.IconPalette size={15} />, onSelect: () => setSection('icons') },
+            { id: 'theme-toggle', group: 'Theme', label: 'Toggle Dark / Light Mode', shortcut: 'Theme', icon: <Icons.IconSun size={15} />, onSelect: () => theme.toggleMode() },
+          ]}
+        />
 
         <Modal open={modalOpen()} onClose={() => setModalOpen(false)} title="Cyrene UI Modal" footer={<Button variant="primary" onClick={() => setModalOpen(false)}>Close</Button>}>
           <p class="text-xs text-muted leading-relaxed">Supports Escape key dismissal, backdrop blur, focus trapping, and scroll lock.</p>

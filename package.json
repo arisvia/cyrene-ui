@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./icons": "./src/icons/index.tsx",
     "./theme": "./src/theme/index.ts",
+    "./theme-init.js": "./src/theme/theme-init.js",
     "./locale": "./src/locale/index.tsx",
     "./theme.css": "./src/styles/theme.css",
     "./fonts.css": "./src/styles/fonts.css"

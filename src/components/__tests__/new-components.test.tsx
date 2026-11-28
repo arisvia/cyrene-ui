@@ -64,17 +64,18 @@ describe('Drawer & DropdownMenu & Tooltip', () => {
   })
 
   it('shows Tooltip on focus and hides on blur', () => {
-    const { getByRole, queryByRole } = render(() => (
+    const { getByRole } = render(() => (
       <Tooltip content="Extra context">
         <button type="button">Trigger</button>
       </Tooltip>
     ))
     const btn = getByRole('button', { name: 'Trigger' })
-    expect(queryByRole('tooltip')).toBeNull()
+    const body = within(document.body)
+    expect(body.queryByRole('tooltip')).toBeNull()
     fireEvent.focusIn(btn)
-    expect(getByRole('tooltip').textContent).toContain('Extra context')
+    expect(body.getByRole('tooltip').textContent).toContain('Extra context')
     fireEvent.focusOut(btn)
-    expect(queryByRole('tooltip')).toBeNull()
+    expect(body.queryByRole('tooltip')).toBeNull()
   })
 })
 

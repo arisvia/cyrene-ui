@@ -58,15 +58,15 @@ export function App() {
 
 ## Components
 
-- **Surfaces & Layout**: `Card`, `PageHeader`, `Divider`, `StatCard`, `KeyValue`
+- **Layout & Surfaces**: `AppShell`, `Card`, `PageHeader`, `Divider`, `StatCard`, `KeyValue`
 - **Actions**: `Button`, `IconButton`, `CopyButton`, `Kbd`
 - **Inputs & Forms**: `Input`, `Textarea`, `NumberInput`, `Field`, `FileUpload`, `TagInput`
-- **Selection**: `Select`, `Toggle`, `Checkbox`, `RadioGroup`, `SegmentedControl`, `Slider`
-- **Overlays**: `Modal`, `Drawer`, `ConfirmDialogHost` (`confirm`, `alert`), `DropdownMenu`, `Tooltip`, `Hint`
+- **Selection**: `Select` (grouped + keyboard scroll), `MultiSelect`, `Toggle`, `Checkbox`, `RadioGroup`, `SegmentedControl` (`Segmented`), `Slider`
+- **Overlays**: `Modal`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `ConfirmDialogHost` (`confirm`, `alert`), `Tooltip`, `Hint`
 - **Feedback & Progress**: `Alert`, `Badge`, `Empty`, `Spinner`, `StatusPulse`, `Skeleton`, `LoadState`, `Progress`, `CircularProgress`, `ToastHost` (`toast`)
-- **Navigation**: `Tabs`, `TabTransition`, `Pagination`, `Breadcrumb`, `BackToTop`, `UnsavedChangesBar`
+- **Navigation**: `Tabs`, `TabTransition`, `CommandPalette`, `Pagination`, `Breadcrumb`, `BackToTop`, `UnsavedChangesBar`
 - **Data Display**: `DataTable`, `CodeBlock`, `Accordion`
-- **Utilities**: `createThemeStore` / `useThemeStore`, `UIProvider` / `setUILocale`, `copyToClipboard`, `formatBytes`, `58` stroke icons
+- **Utilities**: `createThemeStore` / `useThemeStore`, `applyStoredTheme` / `generateThemeInitScript` / `cyrene-ui/theme-init.js`, `UIProvider` / `setUILocale`, `copyToClipboard`, `formatBytes`, `58` stroke icons
 
 ## Development
 

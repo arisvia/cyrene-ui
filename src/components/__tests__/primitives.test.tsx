@@ -12,9 +12,13 @@ import {
   IconButton,
   Input,
   Modal,
+  NumberInput,
+  Segmented,
+  SegmentedControl,
   Select,
   Slider,
   TabTransition,
+  TagInput,
   Textarea,
   Toggle,
 } from '../../index'
@@ -89,21 +93,30 @@ describe('Input, Textarea & Field', () => {
 })
 
 describe('Select keyboard navigation', () => {
-  const options = [
-    { value: 'a', label: 'Alpha' },
-    { value: 'b', label: 'Beta' },
-    { value: 'c', label: 'Gamma' },
-  ]
-
-  it('ArrowDown/ArrowUp moves highlight without firing onChange until Enter', async () => {
+  it('ArrowDown/ArrowUp moves highlight without firing onChange until Enter and renders groups & invalid', async () => {
     const onChange = vi.fn()
-    render(() => <Select value="a" options={options} onChange={onChange} ariaLabel="Pick" />)
+    render(() => (
+      <Select
+        value="a"
+        invalid
+        options={[
+          { group: 'G1', value: 'a', label: 'Alpha' },
+          { group: 'G2', value: 'b', label: 'Beta' },
+          { group: 'G2', value: 'c', label: 'Gamma' },
+        ]}
+        onChange={onChange}
+        ariaLabel="Pick"
+      />
+    ))
     const view = within(document.body)
     const combo = view.getByRole('combobox')
+    expect(combo.getAttribute('aria-invalid')).toBe('true')
     combo.focus()
     fireEvent.click(combo)
     await Promise.resolve()
     expect(combo.getAttribute('aria-expanded')).toBe('true')
+    expect(view.getByText('G1')).toBeTruthy()
+    expect(view.getByText('G2')).toBeTruthy()
 
     fireEvent.keyDown(window, { key: 'ArrowDown' })
     expect(onChange).not.toHaveBeenCalled()
@@ -112,6 +125,32 @@ describe('Select keyboard navigation', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('b')
     expect(combo.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('supports SegmentedControl keyboard arrows, Segmented alias, and invalid flags on NumberInput/TagInput', () => {
+    const [seg, setSeg] = createSignal<'x' | 'y'>('x')
+    expect(Segmented).toBe(SegmentedControl)
+    const { getAllByRole, getByRole, container } = render(() => (
+      <>
+        <Segmented
+          block
+          size="lg"
+          value={seg()}
+          onChange={setSeg}
+          options={[
+            { value: 'x', label: 'OptX' },
+            { value: 'y', label: 'OptY' },
+          ]}
+        />
+        <NumberInput value={1} onChange={() => {}} invalid ariaLabel="Count" />
+        <TagInput values={[]} onChange={() => {}} invalid ariaLabel="Tags" />
+      </>
+    ))
+    const tabs = getAllByRole('tab')
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+    expect(seg()).toBe('y')
+    expect(getByRole('spinbutton', { name: 'Count' }).getAttribute('aria-invalid')).toBe('true')
+    expect(container.querySelector('input[aria-label="Tags"]')?.getAttribute('aria-invalid')).toBe('true')
   })
 })
 
@@ -187,7 +226,8 @@ describe('Modal, Alert, Empty, Hint, FileUpload & TabTransition', () => {
       </>
     ))
     expect(getByText('Nothing here')).toBeTruthy()
-    expect(getByRole('tooltip', { hidden: true }).textContent).toContain('Helpful tip')
+    fireEvent.focusIn(getByRole('button', { name: 'Helpful tip' }))
+    expect(within(document.body).getByRole('tooltip').textContent).toContain('Helpful tip')
     expect(getByText('支持格式: .json')).toBeTruthy()
     expect(getByText('Tab A')).toBeTruthy()
   })

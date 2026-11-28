@@ -20,6 +20,33 @@ export interface SelectOption {
   label: string
   description?: string
   badge?: string
+  group?: string
+}
+
+function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Record<string, string> {
+  const margin = 8
+  const maxWidth = Math.max(0, Math.min(520, window.innerWidth - margin * 2))
+  const width = Math.min(Math.max(rect.width, 240), maxWidth)
+  const desiredLeft = align === 'right' ? rect.right - width : rect.left
+  const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
+  const bottomAnchor = Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - margin))
+  const topAnchor = Math.max(margin, Math.min(rect.top - 6, window.innerHeight - margin))
+  const spaceBelow = Math.max(0, window.innerHeight - margin - bottomAnchor)
+  const spaceAbove = Math.max(0, topAnchor - margin)
+  const placeUp = spaceBelow < 280 && spaceAbove > spaceBelow
+
+  return {
+    position: 'fixed',
+    'z-index': '110',
+    width: `${width}px`,
+    'min-width': `${width}px`,
+    'max-width': `${maxWidth}px`,
+    'max-height': `${placeUp ? spaceAbove : spaceBelow}px`,
+    left: `${left}px`,
+    ...(placeUp
+      ? { bottom: `${window.innerHeight - topAnchor}px` }
+      : { top: `${bottomAnchor}px` }),
+  }
 }
 
 export const Select: Component<{
@@ -31,6 +58,7 @@ export const Select: Component<{
   ariaLabel?: string
   placeholder?: string
   disabled?: boolean
+  invalid?: boolean
   align?: 'left' | 'right'
 }> = props => {
   const { messages } = useUILocale()
@@ -56,6 +84,7 @@ export const Select: Component<{
       o =>
         o.label.toLowerCase().includes(q) ||
         o.value.toLowerCase().includes(q) ||
+        (o.group && o.group.toLowerCase().includes(q)) ||
         (o.description && o.description.toLowerCase().includes(q)) ||
         (o.badge && o.badge.toLowerCase().includes(q)),
     )
@@ -79,32 +108,16 @@ export const Select: Component<{
     setActiveIndex(currentIdx >= 0 ? currentIdx : 0)
   })
 
+  createEffect(() => {
+    if (!open()) return
+    const idx = activeIndex()
+    const el = document.getElementById(`${listboxId}-opt-${idx}`)
+    el?.scrollIntoView?.({ block: 'nearest' })
+  })
+
   function updatePosition() {
     if (!rootRef) return
-    const rect = rootRef.getBoundingClientRect()
-    const margin = 8
-    const maxWidth = Math.max(0, Math.min(520, window.innerWidth - margin * 2))
-    const width = Math.min(Math.max(rect.width, 240), maxWidth)
-    const desiredLeft = props.align === 'right' ? rect.right - width : rect.left
-    const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
-    const bottomAnchor = Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - margin))
-    const topAnchor = Math.max(margin, Math.min(rect.top - 6, window.innerHeight - margin))
-    const spaceBelow = Math.max(0, window.innerHeight - margin - bottomAnchor)
-    const spaceAbove = Math.max(0, topAnchor - margin)
-    const placeUp = spaceBelow < 280 && spaceAbove > spaceBelow
-
-    setPopoverStyle({
-      position: 'fixed',
-      'z-index': '110',
-      width: `${width}px`,
-      'min-width': `${width}px`,
-      'max-width': `${maxWidth}px`,
-      'max-height': `${placeUp ? spaceAbove : spaceBelow}px`,
-      left: `${left}px`,
-      ...(placeUp
-        ? { bottom: `${window.innerHeight - topAnchor}px` }
-        : { top: `${bottomAnchor}px` }),
-    })
+    setPopoverStyle(computeFloatingBoxStyle(rootRef.getBoundingClientRect(), props.align))
   }
 
   function closeAndFocus() {
@@ -231,13 +244,14 @@ export const Select: Component<{
         aria-haspopup="listbox"
         aria-controls={open() ? listboxId : undefined}
         aria-activedescendant={activeDescendantId()}
+        aria-invalid={props.invalid || undefined}
         aria-label={props.ariaLabel || displayLabel()}
         title={selectedOption()?.description || displayLabel()}
         disabled={props.disabled}
         onClick={toggleOpen}
         class={`ui-field w-full min-w-0 flex items-center justify-between ${triggerSizes[props.size ?? 'md']} rounded-control hover:border-glass-border-hover ${
           open() ? 'ring-2 ring-accent/30' : ''
-        } disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+        } ${props.invalid ? 'border-danger!' : ''} disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
       >
         <div class="flex items-center gap-1.5 min-w-0 flex-1 truncate text-left">
           <Show when={selectedOption()?.badge}>
@@ -290,40 +304,52 @@ export const Select: Component<{
                 {(o, idx) => {
                   const selected = () => (props.value ?? '') === o.value
                   const highlighted = () => activeIndex() === idx()
+                  const showGroup = () => {
+                    if (!o.group) return false
+                    const prev = visibleOptions()[idx() - 1]
+                    return !prev || prev.group !== o.group
+                  }
                   return (
-                    <button
-                      id={`${listboxId}-opt-${idx()}`}
-                      type="button"
-                      role="option"
-                      aria-selected={selected()}
-                      disabled={props.disabled}
-                      onMouseEnter={() => setActiveIndex(idx())}
-                      class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 ${optionSizes[props.size ?? 'md']} rounded-lg text-left font-medium cursor-pointer ${
-                        selected()
-                          ? 'bg-accent/15 text-accent'
-                          : highlighted()
-                            ? 'bg-hover text-text'
-                            : 'text-text hover:bg-hover hover:text-text'
-                      }`}
-                      onClick={() => commitOption(o)}
-                    >
-                      <div class="min-w-0 flex-1 flex flex-col py-0.5">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                          <Show when={o.badge}>
-                            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
-                              {o.badge}
-                            </span>
-                          </Show>
-                          <span class="truncate font-medium text-xs">{o.label}</span>
+                    <>
+                      <Show when={showGroup()}>
+                        <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                          {o.group}
                         </div>
-                        <Show when={o.description}>
-                          <span class="text-[10px] font-mono text-faint truncate mt-0.5">{o.description}</span>
-                        </Show>
-                      </div>
-                      <Show when={selected()}>
-                        <IconCheck class="w-4 h-4 text-accent shrink-0 animate-scale-in" stroke-width="2.5" />
                       </Show>
-                    </button>
+                      <button
+                        id={`${listboxId}-opt-${idx()}`}
+                        type="button"
+                        role="option"
+                        aria-selected={selected()}
+                        disabled={props.disabled}
+                        onMouseEnter={() => setActiveIndex(idx())}
+                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 ${optionSizes[props.size ?? 'md']} rounded-lg text-left font-medium cursor-pointer ${
+                          selected()
+                            ? 'bg-accent/15 text-accent'
+                            : highlighted()
+                              ? 'bg-hover text-text'
+                              : 'text-text hover:bg-hover hover:text-text'
+                        }`}
+                        onClick={() => commitOption(o)}
+                      >
+                        <div class="min-w-0 flex-1 flex flex-col py-0.5">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <Show when={o.badge}>
+                              <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                                {o.badge}
+                              </span>
+                            </Show>
+                            <span class="truncate font-medium text-xs">{o.label}</span>
+                          </div>
+                          <Show when={o.description}>
+                            <span class="text-[10px] font-mono text-faint truncate mt-0.5">{o.description}</span>
+                          </Show>
+                        </div>
+                        <Show when={selected()}>
+                          <IconCheck class="w-4 h-4 text-accent shrink-0 animate-scale-in" stroke-width="2.5" />
+                        </Show>
+                      </button>
+                    </>
                   )
                 }}
               </For>
@@ -463,22 +489,92 @@ export interface SegmentedControlProps<T extends string = string> {
   value: T
   onChange: (value: T) => void
   options: Array<SegmentedControlOption<T>>
-  size?: 'sm' | 'md'
+  size?: ControlSize
+  block?: boolean
+  ariaLabel?: string
   class?: string
 }
 
 export function SegmentedControl<T extends string = string>(props: SegmentedControlProps<T>): JSX.Element {
   const size = () => props.size ?? 'sm'
+  const [thumb, setThumb] = createSignal<{ left: number; width: number }>({ left: 0, width: 0 })
+  let listRef: HTMLDivElement | undefined
+  const btnRefs: Array<HTMLButtonElement | undefined> = []
+
+  function updateThumb() {
+    const activeIdx = props.options.findIndex(opt => opt.value === props.value)
+    const btn = activeIdx >= 0 ? btnRefs[activeIdx] : undefined
+    if (btn && btn.offsetWidth > 0) {
+      setThumb({ left: btn.offsetLeft, width: btn.offsetWidth })
+    } else {
+      setThumb({ left: 0, width: 0 })
+    }
+  }
+
+  createEffect(() => {
+    props.value
+    props.options.length
+    size()
+    props.block
+    queueMicrotask(updateThumb)
+  })
+
+  onMount(() => {
+    updateThumb()
+    let ro: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined' && listRef) {
+      ro = new ResizeObserver(updateThumb)
+      ro.observe(listRef)
+    }
+    window.addEventListener('resize', updateThumb)
+    onCleanup(() => {
+      ro?.disconnect()
+      window.removeEventListener('resize', updateThumb)
+    })
+  })
+
+  function moveSelection(currentIdx: number, delta: number) {
+    const enabled = props.options
+      .map((opt, idx) => (!opt.disabled ? idx : -1))
+      .filter(i => i >= 0)
+    if (enabled.length === 0) return
+    const pos = enabled.indexOf(currentIdx)
+    const nextIdx = enabled[(pos + delta + enabled.length) % enabled.length]
+    const nextOpt = props.options[nextIdx]
+    if (nextOpt && nextOpt.value !== props.value) {
+      props.onChange(nextOpt.value)
+      btnRefs[nextIdx]?.focus()
+    }
+  }
+
+  const sizeClass = () => {
+    if (size() === 'lg') return 'px-4.5 py-2.5 text-sm'
+    if (size() === 'md') return 'px-4 py-2 text-sm'
+    return 'px-3.5 py-1.5 text-xs'
+  }
+
   return (
     <div
+      ref={listRef}
       role="tablist"
-      class={`inline-flex flex-nowrap shrink-0 max-w-full overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}
+      aria-label={props.ariaLabel}
+      class={`relative ${
+        props.block ? 'flex w-full' : 'inline-flex shrink-0 max-w-full'
+      } flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}
     >
+      <Show when={thumb().width > 0}>
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute top-1 bottom-1 rounded-lg glass-segment transition-[left,width] duration-200 ease-(--ease-out-expo)"
+          style={{ left: `${thumb().left}px`, width: `${thumb().width}px` }}
+        />
+      </Show>
       <For each={props.options}>
-        {opt => {
+        {(opt, idx) => {
           const isActive = () => props.value === opt.value
           return (
             <button
+              ref={el => { btnRefs[idx()] = el }}
               type="button"
               role="tab"
               aria-selected={isActive()}
@@ -488,11 +584,20 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
                   props.onChange(opt.value)
                 }
               }}
-              class={`ui-control border font-medium rounded-lg flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                size() === 'md' ? 'px-4 py-2 text-sm' : 'px-3.5 py-1.5 text-xs'
-              } ${
+              onKeyDown={e => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  moveSelection(idx(), 1)
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  moveSelection(idx(), -1)
+                }
+              }}
+              class={`relative z-10 ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                props.block ? 'flex-1 min-w-0' : ''
+              } ${sizeClass()} ${
                 isActive()
-                  ? 'glass-segment text-foreground'
+                  ? `${thumb().width === 0 ? 'glass-segment' : 'border-transparent'} text-foreground`
                   : 'text-muted hover:text-foreground hover:bg-hover border-transparent'
               }`}
             >
@@ -507,6 +612,8 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
     </div>
   )
 }
+
+export const Segmented = SegmentedControl
 
 export interface SliderProps {
   value: number
@@ -681,6 +788,7 @@ export interface TagInputProps {
   caseInsensitiveDedup?: boolean
   maxTags?: number
   disabled?: boolean
+  invalid?: boolean
   ariaLabel?: string
   class?: string
 }
@@ -722,6 +830,8 @@ export const TagInput: Component<TagInputProps> = props => {
     <div class={`space-y-2 ${props.class ?? ''}`}>
       <div
         class={`ui-field rounded-control px-2.5 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--ring-soft)] ${
+          props.invalid ? 'border-danger!' : ''
+        } ${
           props.disabled ? 'opacity-50 cursor-not-allowed' : ''
         }`}
       >
@@ -746,6 +856,7 @@ export const TagInput: Component<TagInputProps> = props => {
           type="text"
           value={draft()}
           disabled={props.disabled || (props.maxTags !== undefined && props.values.length >= props.maxTags)}
+          aria-invalid={props.invalid || undefined}
           placeholder={props.placeholder ?? messages().addTagPlaceholder}
           aria-label={props.ariaLabel ?? props.placeholder ?? messages().addTagPlaceholder}
           onInput={e => setDraft(e.currentTarget.value)}
@@ -774,6 +885,313 @@ export const TagInput: Component<TagInputProps> = props => {
             )}
           </For>
         </div>
+      </Show>
+    </div>
+  )
+}
+
+export interface MultiSelectProps {
+  values: string[]
+  onChange: (next: string[]) => void
+  options: (SelectOption | { value: string; label: string })[]
+  placeholder?: string
+  size?: ControlSize
+  disabled?: boolean
+  invalid?: boolean
+  maxDisplayTags?: number
+  searchable?: boolean
+  clearable?: boolean
+  align?: 'left' | 'right'
+  ariaLabel?: string
+  class?: string
+}
+
+export const MultiSelect: Component<MultiSelectProps> = props => {
+  const { messages } = useUILocale()
+  const [open, setOpen] = createSignal(false)
+  const [search, setSearch] = createSignal('')
+  const [activeIndex, setActiveIndex] = createSignal(0)
+  const [popoverStyle, setPopoverStyle] = createSignal<Record<string, string>>({})
+  const listboxId = createUniqueId()
+  let rootRef: HTMLDivElement | undefined
+  let triggerRef: HTMLButtonElement | undefined
+  let popoverRef: HTMLDivElement | undefined
+  let searchInputRef: HTMLInputElement | undefined
+
+  const allOptions = () => props.options as SelectOption[]
+
+  const selectedOptions = createMemo(() => {
+    const map = new Map(allOptions().map(o => [o.value, o]))
+    return props.values.map(v => map.get(v) ?? { value: v, label: v })
+  })
+
+  const filteredOptions = createMemo(() => {
+    const q = search().trim().toLowerCase()
+    const opts = allOptions()
+    if (!q) return opts
+    return opts.filter(
+      o =>
+        o.label.toLowerCase().includes(q) ||
+        o.value.toLowerCase().includes(q) ||
+        (o.group && o.group.toLowerCase().includes(q)) ||
+        (o.description && o.description.toLowerCase().includes(q)),
+    )
+  })
+
+  const maxTags = () => props.maxDisplayTags ?? 3
+
+  function updatePosition() {
+    if (!rootRef) return
+    setPopoverStyle(computeFloatingBoxStyle(rootRef.getBoundingClientRect(), props.align))
+  }
+
+  function closeAndFocus() {
+    setOpen(false)
+    triggerRef?.focus()
+  }
+
+  function toggleValue(val: string) {
+    if (props.disabled) return
+    if (props.values.includes(val)) {
+      props.onChange(props.values.filter(v => v !== val))
+    } else {
+      props.onChange([...props.values, val])
+    }
+  }
+
+  function toggleOpen() {
+    if (props.disabled) return
+    if (!open()) {
+      updatePosition()
+      setActiveIndex(0)
+      setOpen(true)
+      queueMicrotask(() => {
+        if (open()) (searchInputRef ?? triggerRef)?.focus()
+      })
+    } else {
+      closeAndFocus()
+    }
+  }
+
+  createEffect(() => {
+    if (!open()) return
+    const idx = activeIndex()
+    const el = document.getElementById(`${listboxId}-opt-${idx}`)
+    el?.scrollIntoView?.({ block: 'nearest' })
+  })
+
+  onMount(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (rootRef?.contains(target) || popoverRef?.contains(target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!open()) return
+      if (props.disabled || (!rootRef?.contains(document.activeElement) && !popoverRef?.contains(document.activeElement))) return
+      const opts = filteredOptions()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeAndFocus()
+      } else if (e.key === 'ArrowDown' && opts.length > 0) {
+        e.preventDefault()
+        setActiveIndex(idx => (idx < opts.length - 1 ? idx + 1 : 0))
+      } else if (e.key === 'ArrowUp' && opts.length > 0) {
+        e.preventDefault()
+        setActiveIndex(idx => (idx > 0 ? idx - 1 : opts.length - 1))
+      } else if (e.key === 'Enter' && opts[activeIndex()]) {
+        if (e.target instanceof HTMLElement && e.target.closest('[role="option"]')) return
+        e.preventDefault()
+        toggleValue(opts[activeIndex()].value)
+      }
+    }
+    const sync = () => {
+      if (open()) updatePosition()
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('scroll', sync, true)
+    window.addEventListener('resize', sync)
+    onCleanup(() => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('scroll', sync, true)
+      window.removeEventListener('resize', sync)
+    })
+  })
+
+  const sizeClass = () => {
+    if (props.size === 'sm') return 'min-h-8 pl-2.5 pr-2 py-1 text-xs'
+    if (props.size === 'lg') return 'min-h-11 pl-3.5 pr-3 py-1.5 text-base'
+    return 'min-h-9 pl-3 pr-2.5 py-1 text-sm'
+  }
+
+  return (
+    <div ref={rootRef} class={`ui-select ${props.class ?? ''}`}>
+      <div
+        class={`ui-field w-full min-w-0 flex items-center justify-between gap-1.5 ${sizeClass()} rounded-control hover:border-glass-border-hover ${
+          open() ? 'ring-2 ring-accent/30 border-accent' : ''
+        } ${props.invalid ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      >
+        <button
+          ref={triggerRef}
+          type="button"
+          role="combobox"
+          aria-expanded={open()}
+          aria-haspopup="listbox"
+          aria-controls={open() ? listboxId : undefined}
+          aria-invalid={props.invalid || undefined}
+          aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
+          disabled={props.disabled}
+          onClick={toggleOpen}
+          class="flex-1 min-w-0 flex items-center flex-wrap gap-1 text-left bg-transparent border-none p-0 cursor-pointer disabled:cursor-not-allowed outline-none"
+        >
+          <Show
+            when={selectedOptions().length > 0}
+            fallback={<span class="text-faint truncate">{props.placeholder ?? messages().selectedCount(0)}</span>}
+          >
+            <For each={selectedOptions().slice(0, maxTags())}>
+              {opt => (
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-[11px] font-medium text-foreground max-w-36">
+                  <span class="truncate">{opt.label}</span>
+                  <Show when={!props.disabled}>
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={`${messages().clear} ${opt.label}`}
+                      onClick={e => {
+                        e.stopPropagation()
+                        toggleValue(opt.value)
+                      }}
+                      class="text-faint hover:text-danger transition-colors cursor-pointer"
+                    >
+                      <IconClose size={10} />
+                    </span>
+                  </Show>
+                </span>
+              )}
+            </For>
+            <Show when={selectedOptions().length > maxTags()}>
+              <span class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-accent/15 text-accent font-medium">
+                +{selectedOptions().length - maxTags()}
+              </span>
+            </Show>
+          </Show>
+        </button>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <Show when={props.clearable !== false && props.values.length > 0 && !props.disabled}>
+            <button
+              type="button"
+              aria-label={messages().clearAll}
+              title={messages().clearAll}
+              onClick={e => {
+                e.stopPropagation()
+                props.onChange([])
+              }}
+              class="p-0.5 rounded text-faint hover:text-foreground hover:bg-hover transition-colors cursor-pointer"
+            >
+              <IconClose size={13} />
+            </button>
+          </Show>
+          <IconChevronDown
+            class={`w-3.5 h-3.5 text-faint transition-transform duration-200 pointer-events-none ${
+              open() ? 'rotate-180 text-accent' : ''
+            }`}
+          />
+        </div>
+      </div>
+
+      <Show when={open()}>
+        <Portal>
+          <div
+            ref={popoverRef}
+            style={popoverStyle()}
+            class="rounded-control glass-float p-1.5 flex flex-col gap-1 overflow-hidden animate-fade-in"
+          >
+            <Show when={props.searchable ?? props.options.length > 6}>
+              <div class="shrink-0 px-1 pt-0.5 pb-1 border-b border-subtle/60">
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={search()}
+                  onInput={e => {
+                    setSearch(e.currentTarget.value)
+                    setActiveIndex(0)
+                  }}
+                  placeholder={messages().searchOptions}
+                  aria-label={messages().searchOptions}
+                  class="ui-field w-full px-2.5 py-1.5 text-xs rounded-md"
+                  onClick={e => e.stopPropagation()}
+                />
+              </div>
+            </Show>
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-multiselectable="true"
+              aria-label={props.ariaLabel || messages().selectedCount(props.values.length)}
+              class="min-h-0 max-h-60 overflow-y-auto space-y-0.5 px-1"
+            >
+              <For each={filteredOptions()}>
+                {(o, idx) => {
+                  const selected = () => props.values.includes(o.value)
+                  const highlighted = () => activeIndex() === idx()
+                  const showGroup = () => {
+                    if (!o.group) return false
+                    const prev = filteredOptions()[idx() - 1]
+                    return !prev || prev.group !== o.group
+                  }
+                  return (
+                    <>
+                      <Show when={showGroup()}>
+                        <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                          {o.group}
+                        </div>
+                      </Show>
+                      <button
+                        id={`${listboxId}-opt-${idx()}`}
+                        type="button"
+                        role="option"
+                        aria-selected={selected()}
+                        onMouseEnter={() => setActiveIndex(idx())}
+                        onClick={() => toggleValue(o.value)}
+                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-lg text-left text-xs font-medium cursor-pointer ${
+                          selected()
+                            ? 'bg-accent/12 text-foreground'
+                            : highlighted()
+                              ? 'bg-hover text-text'
+                              : 'text-text hover:bg-hover'
+                        }`}
+                      >
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                          <span
+                            class={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
+                              selected() ? 'bg-accent border-accent text-on-accent' : 'border-control-border bg-control'
+                            }`}
+                          >
+                            <Show when={selected()}>
+                              <IconCheck class="w-2.5 h-2.5" stroke-width="3" />
+                            </Show>
+                          </span>
+                          <span class="truncate">{o.label}</span>
+                        </div>
+                        <Show when={o.badge}>
+                          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                            {o.badge}
+                          </span>
+                        </Show>
+                      </button>
+                    </>
+                  )
+                }}
+              </For>
+              <Show when={filteredOptions().length === 0}>
+                <div class="px-3 py-3 text-center text-xs text-faint">{messages().noMatchingOptions}</div>
+              </Show>
+            </div>
+          </div>
+        </Portal>
       </Show>
     </div>
   )
