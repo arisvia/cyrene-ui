@@ -2,13 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library'
 import {
   Button,
-  ConfirmDialogHost,
-  ToastHost,
+  ModalHost,
+  Toaster,
   UIProvider,
-  alert,
   clearToasts,
-  confirm,
   createThemeStore,
+  modal,
   pauseToast,
   resumeToast,
   setUILocale,
@@ -26,13 +25,13 @@ afterEach(() => {
   delete document.documentElement.dataset.themeColor
 })
 
-describe('Confirm & Alert FIFO queue', () => {
+describe('modal.confirm & modal.alert FIFO queue', () => {
   it('resolves concurrent confirm and alert dialogs sequentially', async () => {
-    render(() => <ConfirmDialogHost />)
+    render(() => <ModalHost />)
     const body = within(document.body)
 
-    const p1 = confirm({ title: 'First', message: 'Confirm first?' })
-    const p2 = alert('Second notice', 'Second')
+    const p1 = modal.confirm({ title: 'First', message: 'Confirm first?' })
+    const p2 = modal.alert('Second notice', 'Second')
 
     const dialog1 = body.getByRole('alertdialog')
     expect(dialog1.textContent).toContain('Confirm first?')
@@ -52,7 +51,7 @@ describe('Confirm & Alert FIFO queue', () => {
 describe('Toast hover pause/resume & UIProvider locale', () => {
   it('pauses auto-dismiss while hovered and resumes afterward', () => {
     vi.useFakeTimers()
-    const { getByText, queryByText } = render(() => <ToastHost />)
+    const { getByText, queryByText } = render(() => <Toaster />)
 
     const id = toast.success('Saved settings', { duration: 1000 })
     const el = getByText('Saved settings')
@@ -71,7 +70,7 @@ describe('Toast hover pause/resume & UIProvider locale', () => {
     const { getByRole } = render(() => (
       <UIProvider locale="en-US" messages={{ copy: 'Copy Token' }}>
         <Button onClick={() => {}} aria-label="dummy" />
-        <ToastHost />
+        <Toaster />
       </UIProvider>
     ))
     toast.info('Hello')

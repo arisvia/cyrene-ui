@@ -2,13 +2,15 @@ import { For, type Component, type JSX, Show } from 'solid-js'
 import { IconInfo } from '../icons'
 import type { BadgeTone } from './types'
 
-export const Card: Component<{
+export interface CardProps {
   class?: string
   hover?: boolean
   onClick?: () => void
   children?: JSX.Element
   ref?: HTMLDivElement | ((el: HTMLDivElement) => void)
-}> = props => (
+}
+
+export const Card: Component<CardProps> = props => (
   <div
     ref={el => {
       if (typeof props.ref === 'function') props.ref(el)
@@ -152,19 +154,19 @@ export const StatCard: Component<StatCardProps> = props => (
   </Card>
 )
 
-export interface KeyValueItem {
+export interface DescriptionItem {
   label: string
   value: JSX.Element
   span?: 1 | 2
 }
 
-export interface KeyValueProps {
-  items: KeyValueItem[]
+export interface DescriptionsProps {
+  items: DescriptionItem[]
   columns?: 1 | 2 | 3
   class?: string
 }
 
-export const KeyValue: Component<KeyValueProps> = props => {
+export const Descriptions: Component<DescriptionsProps> = props => {
   const colsClass = () => {
     if (props.columns === 1) return 'grid-cols-1'
     if (props.columns === 3) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'

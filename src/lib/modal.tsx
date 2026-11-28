@@ -4,7 +4,7 @@ import { Button } from '../components/Button'
 import { useUILocale } from '../locale'
 import { IconAlertCircle, IconAlertTriangle, IconInfo } from '../icons'
 
-export interface ConfirmOptions {
+export interface ConfirmModalOptions {
   title?: string
   message: string
   confirmText?: string
@@ -12,7 +12,7 @@ export interface ConfirmOptions {
   variant?: 'danger' | 'warning' | 'primary'
 }
 
-interface DialogItem extends ConfirmOptions {
+interface DialogItem extends ConfirmModalOptions {
   isAlert: boolean
   resolve: (value: boolean) => void
 }
@@ -20,14 +20,14 @@ interface DialogItem extends ConfirmOptions {
 const [queue, setQueue] = createSignal<DialogItem[]>([])
 const currentDialog = () => queue()[0]
 
-export function confirm(opts: ConfirmOptions | string): Promise<boolean> {
+function enqueueConfirm(opts: ConfirmModalOptions | string): Promise<boolean> {
   const options = typeof opts === 'string' ? { message: opts } : opts
   return new Promise<boolean>(resolve => {
     setQueue(prev => [...prev, { ...options, isAlert: false, resolve }])
   })
 }
 
-export function alert(message: string, title?: string): Promise<boolean> {
+function enqueueAlert(message: string, title?: string): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     setQueue(prev => [
       ...prev,
@@ -42,7 +42,12 @@ export function alert(message: string, title?: string): Promise<boolean> {
   })
 }
 
-export const ConfirmDialogHost: Component = () => {
+export const modal = {
+  confirm: enqueueConfirm,
+  alert: enqueueAlert,
+}
+
+export const ModalHost: Component = () => {
   const { messages } = useUILocale()
   const active = () => currentDialog()
   const title = () => {

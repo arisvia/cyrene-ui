@@ -1,5 +1,3 @@
-export { Show } from 'solid-js'
-
 export * from './components/types'
 export * from './components/Button'
 export * from './components/Surface'
@@ -17,6 +15,6 @@ export * from './icons'
 export * from './locale'
 export * from './theme'
 export * from './lib/toast'
-export * from './lib/confirm'
+export * from './lib/modal'
 export * from './lib/clipboard'
 export * from './lib/format'

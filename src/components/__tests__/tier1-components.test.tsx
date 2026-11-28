@@ -6,7 +6,7 @@ import {
   Button,
   CommandPalette,
   ContextMenu,
-  DropdownMenu,
+  Dropdown,
   MultiSelect,
   Popover,
   Tooltip,
@@ -22,7 +22,7 @@ afterEach(() => {
   delete document.documentElement.dataset.themeColor
 })
 
-describe('Tooltip Portal & DropdownMenu upward flip', () => {
+describe('Tooltip Portal & Dropdown upward flip', () => {
   it('mounts Tooltip inside document.body Portal when hovered', () => {
     const { container, getByRole } = render(() => (
       <div class="overflow-hidden">
@@ -37,10 +37,10 @@ describe('Tooltip Portal & DropdownMenu upward flip', () => {
     expect(container.contains(tip)).toBe(false)
   })
 
-  it('flips DropdownMenu upward when trigger sits near viewport bottom', () => {
+  it('flips Dropdown upward when trigger sits near viewport bottom', () => {
     vi.stubGlobal('innerHeight', 400)
     render(() => (
-      <DropdownMenu
+      <Dropdown
         trigger={<Button>Drop</Button>}
         items={[{ label: 'Action 1', onSelect: () => {} }]}
       />

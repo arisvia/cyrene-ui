@@ -3,6 +3,7 @@ import * as Icons from '../src/icons'
 import {
   Accordion,
   Alert,
+  AsyncState,
   BackToTop,
   Badge,
   Breadcrumb,
@@ -12,23 +13,21 @@ import {
   CircularProgress,
   CodeBlock,
   CommandPalette,
-  ConfirmDialogHost,
   ContextMenu,
   CopyButton,
-  DataTable,
+  Descriptions,
   Divider,
   Drawer,
-  DropdownMenu,
+  Dropdown,
   Empty,
-  Field,
   FileUpload,
-  Hint,
+  FormField,
   IconButton,
+  InfoTip,
   Input,
   Kbd,
-  KeyValue,
-  LoadState,
   Modal,
+  ModalHost,
   MultiSelect,
   NumberInput,
   PageHeader,
@@ -36,25 +35,25 @@ import {
   Popover,
   Progress,
   RadioGroup,
-  SegmentedControl,
+  SaveBar,
+  Segmented,
   Select,
   Skeleton,
   Slider,
   Spinner,
   StatCard,
-  StatusPulse,
+  StatusDot,
+  Switch,
   TabTransition,
+  Table,
   Tabs,
   TagInput,
   Textarea,
-  ToastHost,
-  Toggle,
+  Toaster,
   Tooltip,
   UIProvider,
-  UnsavedChangesBar,
-  alert,
-  confirm,
   copyToClipboard,
+  modal,
   toast,
   useThemeStore,
   type IconProps,
@@ -93,7 +92,7 @@ export default function App() {
   const [multiVal, setMultiVal] = createSignal(['qoder-cn', 'codebuddy-cn'])
   const [radioVal, setRadioVal] = createSignal('chat')
   const [segVal, setSegVal] = createSignal('balanced')
-  const [toggleVal, setToggleVal] = createSignal(true)
+  const [switchVal, setSwitchVal] = createSignal(true)
   const [checkVal, setCheckVal] = createSignal(true)
   const [sliderVal, setSliderVal] = createSignal(72)
   const [tags, setTags] = createSignal(['qoder-cn', 'codebuddy-cn'])
@@ -149,7 +148,7 @@ export default function App() {
                     )}
                   </For>
                 </div>
-                <SegmentedControl<UILocale>
+                <Segmented<UILocale>
                   value={locale()}
                   onChange={setLocale}
                   options={[
@@ -189,7 +188,7 @@ export default function App() {
                   <Card class="p-5 space-y-4">
                     <div class="flex items-center justify-between">
                       <h2 class="text-sm font-semibold">Buttons, Segmented (Sliding), Copy & Kbd</h2>
-                      <Hint text="Tooltips & Hints render inside Portal so card edges never clip them." />
+                      <InfoTip text="Tooltips & InfoTips render inside Portal so card edges never clip them." />
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5">
                       <Button variant="primary" size="sm">Primary SM</Button>
@@ -203,7 +202,7 @@ export default function App() {
                         Command <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd>
                       </span>
                     </div>
-                    <SegmentedControl
+                    <Segmented
                       block
                       size="md"
                       value={segVal()}
@@ -219,23 +218,23 @@ export default function App() {
                   <Card class="p-5 space-y-4">
                     <h2 class="text-sm font-semibold">Inputs, Select (Grouped), MultiSelect & TagInput</h2>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <Field label="Search / Clearable Input" required hint="Includes prefix slot & clear button">
+                      <FormField label="Search / Clearable Input" required hint="Includes prefix slot & clear button">
                         <Input
                           value={textVal()}
                           onInput={v => { setTextVal(v); setDirty(true) }}
                           prefix={<Icons.IconSearch size={14} />}
                           clearable
                         />
-                      </Field>
-                      <Field label="Password with Toggle">
+                      </FormField>
+                      <FormField label="Password with Toggle">
                         <Input
                           type="password"
                           passwordToggle
                           value={pwdVal()}
                           onInput={setPwdVal}
                         />
-                      </Field>
-                      <Field label="Grouped Select (Keyboard Scroll)">
+                      </FormField>
+                      <FormField label="Grouped Select (Keyboard Scroll)">
                         <Select
                           value={selectVal()}
                           onChange={v => { setSelectVal(v); setDirty(true) }}
@@ -245,8 +244,8 @@ export default function App() {
                             { group: 'Compression', value: 'aggressive', label: 'Aggressive', badge: 'MAX' },
                           ]}
                         />
-                      </Field>
-                      <Field label="MultiSelect Filter">
+                      </FormField>
+                      <FormField label="MultiSelect Filter">
                         <MultiSelect
                           values={multiVal()}
                           onChange={v => { setMultiVal(v); setDirty(true) }}
@@ -258,15 +257,15 @@ export default function App() {
                             { group: 'API Direct', value: 'deepseek', label: 'DeepSeek', badge: 'API' },
                           ]}
                         />
-                      </Field>
-                      <Field label="Number Stepper (1 - 10)">
+                      </FormField>
+                      <FormField label="Number Stepper (1 - 10)">
                         <NumberInput value={numVal()} onChange={setNumVal} min={1} max={10} />
-                      </Field>
-                      <Field label="Invalid State Example" error="Please enter a valid positive number">
+                      </FormField>
+                      <FormField label="Invalid State Example" error="Please enter a valid positive number">
                         <NumberInput value={0} onChange={() => {}} min={1} invalid />
-                      </Field>
+                      </FormField>
                     </div>
-                    <Field label="TagInput with Quick Suggestions">
+                    <FormField label="TagInput with Quick Suggestions">
                       <TagInput
                         values={tags()}
                         onChange={v => { setTags(v); setDirty(true) }}
@@ -277,10 +276,10 @@ export default function App() {
                           { value: 'grok-cli' },
                         ]}
                       />
-                    </Field>
-                    <Field label="Textarea with Character Count">
+                    </FormField>
+                    <FormField label="Textarea with Character Count">
                       <Textarea value={areaVal()} onInput={setAreaVal} rows={3} maxLength={200} showCount />
-                    </Field>
+                    </FormField>
                   </Card>
 
                   <Card class="p-5 space-y-4">
@@ -298,7 +297,7 @@ export default function App() {
                       <div class="space-y-4">
                         <div class="flex items-center justify-between">
                           <Checkbox checked={checkVal()} onChange={setCheckVal} label="Enable focus ring buffer" />
-                          <Toggle ariaLabel="Feature toggle" checked={toggleVal()} onChange={setToggleVal} />
+                          <Switch ariaLabel="Feature switch" checked={switchVal()} onChange={setSwitchVal} />
                         </div>
                         <Slider label="Context Budget" value={sliderVal()} unit="%" onChange={setSliderVal} />
                         <FileUpload value={file()} onChange={setFile} accept=".json,.md" />
@@ -310,7 +309,7 @@ export default function App() {
               overlay: () => (
                 <div class="space-y-5">
                   <Card class="p-5 space-y-5">
-                    <h2 class="text-sm font-semibold">Modal, Drawer, Popover, DropdownMenu & Confirm Queue</h2>
+                    <h2 class="text-sm font-semibold">Modal, Drawer, Popover, Dropdown & Confirm Queue</h2>
                     <div class="flex flex-wrap items-center gap-3">
                       <Button variant="primary" onClick={() => setModalOpen(true)}>Open Modal</Button>
                       <Button variant="secondary" onClick={() => setDrawerOpen(true)}>Open Drawer</Button>
@@ -329,18 +328,18 @@ export default function App() {
                       <Button
                         variant="danger"
                         onClick={async () => {
-                          const ok = await confirm({ message: 'Queue-safe confirm dialog. Proceed?', variant: 'danger' })
+                          const ok = await modal.confirm({ message: 'Queue-safe confirm dialog. Proceed?', variant: 'danger' })
                           if (ok) toast.success('Confirmed')
                         }}
                       >
                         Trigger Confirm
                       </Button>
                       <Button
-                        onClick={() => alert('Alert dialog merged from subrefine + queue support.', 'Notice')}
+                        onClick={() => modal.alert('Alert dialog with queue support.', 'Notice')}
                       >
                         Trigger Alert
                       </Button>
-                      <DropdownMenu
+                      <Dropdown
                         trigger={
                           <Button variant="secondary">
                             <span>Actions</span>
@@ -383,12 +382,12 @@ export default function App() {
                     <StatCard label="Active Relays" value="4 / 5" trend={{ label: 'Healthy', tone: 'indigo' }} />
                   </div>
 
-                  <DataTable
+                  <Table
                     columns={[
                       { key: 'name', header: 'Provider', cell: r => <span class="font-mono font-medium">{r.name}</span> },
                       { key: 'protocol', header: 'Protocol', cell: r => <Badge tone="blue">{r.protocol}</Badge> },
                       { key: 'latency', header: 'Latency (ms)', sortable: true, align: 'right', cell: r => <span class="font-mono tabular-nums">{r.latency}</span> },
-                      { key: 'status', header: 'State', cell: r => <div class="inline-flex items-center gap-2"><StatusPulse status={r.status} /><span>{r.status}</span></div> },
+                      { key: 'status', header: 'State', cell: r => <div class="inline-flex items-center gap-2"><StatusDot status={r.status} /><span>{r.status}</span></div> },
                     ]}
                     data={sortedRows()}
                     sortBy="latency"
@@ -397,7 +396,7 @@ export default function App() {
                   />
 
                   <Card class="p-5 space-y-4">
-                    <KeyValue
+                    <Descriptions
                       items={[
                         { label: 'Upstream Mode', value: 'OpenAI Chat Completions' },
                         { label: 'RTK Compression', value: 'lossless' },
@@ -436,9 +435,9 @@ export default function App() {
                     <div class="flex flex-wrap items-center gap-2">
                       <Button size="sm" onClick={() => toast.success('Operation completed (hover pauses auto-close)')}>Show Success Toast</Button>
                       <Button size="sm" onClick={() => toast.error('Upstream returned HTTP 502', 'Gateway Error')}>Show Error Toast</Button>
-                      <Button size="sm" onClick={() => setLoadReady(r => !r)}>Toggle LoadState Skeleton</Button>
+                      <Button size="sm" onClick={() => setLoadReady(r => !r)}>Toggle AsyncState Skeleton</Button>
                     </div>
-                    <Divider label="Progress & LoadState" />
+                    <Divider label="Progress & AsyncState" />
                     <div class="flex items-center gap-6 flex-wrap">
                       <div class="flex-1 min-w-52 space-y-3">
                         <Progress value={sliderVal()} label="Quota Remaining" showValue tone="accent" />
@@ -447,9 +446,9 @@ export default function App() {
                       <CircularProgress value={sliderVal()} tone="success" />
                       <Spinner size="lg" />
                     </div>
-                    <LoadState ready={loadReady()} error={false} onRetry={() => setLoadReady(true)} fallback={<Skeleton class="h-12 w-full" />}>
-                      <Empty title="All Systems Nominal" description="Switch LoadState toggle above to preview the skeleton state." />
-                    </LoadState>
+                    <AsyncState ready={loadReady()} error={false} onRetry={() => setLoadReady(true)} fallback={<Skeleton class="h-12 w-full" />}>
+                      <Empty title="All Systems Nominal" description="Toggle AsyncState above to preview the skeleton fallback." />
+                    </AsyncState>
                     <Pagination page={page()} totalPages={12} showSummary onChange={setPage} />
                   </Card>
                 </div>
@@ -501,7 +500,7 @@ export default function App() {
           items={[
             { id: 'tab-inputs', group: 'Sections', label: 'Form & Input Controls', icon: <Icons.IconSettings size={15} />, onSelect: () => setSection('inputs') },
             { id: 'tab-overlay', group: 'Sections', label: 'Overlays, Popover & ContextMenu', icon: <Icons.IconLayers size={15} />, onSelect: () => setSection('overlay') },
-            { id: 'tab-data', group: 'Sections', label: 'DataTable & Cards', icon: <Icons.IconCode size={15} />, onSelect: () => setSection('data') },
+            { id: 'tab-data', group: 'Sections', label: 'Table & Cards', icon: <Icons.IconCode size={15} />, onSelect: () => setSection('data') },
             { id: 'tab-icons', group: 'Sections', label: 'Icon Gallery (58 Icons)', icon: <Icons.IconPalette size={15} />, onSelect: () => setSection('icons') },
             { id: 'theme-toggle', group: 'Theme', label: 'Toggle Dark / Light Mode', shortcut: 'Theme', icon: <Icons.IconSun size={15} />, onSelect: () => theme.toggleMode() },
           ]}
@@ -512,7 +511,7 @@ export default function App() {
         </Modal>
 
         <Drawer open={drawerOpen()} onClose={() => setDrawerOpen(false)} title="Detail Drawer" footer={<Button variant="primary" onClick={() => setDrawerOpen(false)}>Done</Button>}>
-          <KeyValue
+          <Descriptions
             columns={1}
             items={[
               { label: 'Side', value: 'Right slide-over' },
@@ -521,7 +520,7 @@ export default function App() {
           />
         </Drawer>
 
-        <UnsavedChangesBar
+        <SaveBar
           show={dirty()}
           onReset={() => setDirty(false)}
           onSave={() => {
@@ -530,8 +529,8 @@ export default function App() {
           }}
         />
         <BackToTop />
-        <ToastHost />
-        <ConfirmDialogHost />
+        <Toaster />
+        <ModalHost />
       </div>
     </UIProvider>
   )

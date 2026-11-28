@@ -8,16 +8,16 @@ import {
   CircularProgress,
   CodeBlock,
   CopyButton,
-  DataTable,
+  Descriptions,
   Divider,
   Drawer,
-  DropdownMenu,
-  KeyValue,
+  Dropdown,
   NumberInput,
   Pagination,
   Progress,
   RadioGroup,
   StatCard,
+  Table,
   Tabs,
   TagInput,
   Tooltip,
@@ -28,7 +28,7 @@ afterEach(() => {
   document.body.style.overflow = ''
 })
 
-describe('Drawer & DropdownMenu & Tooltip', () => {
+describe('Drawer & Dropdown & Tooltip', () => {
   it('opens Drawer on specified side and closes on Escape', () => {
     const onClose = vi.fn()
     render(() => (
@@ -43,10 +43,10 @@ describe('Drawer & DropdownMenu & Tooltip', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('opens DropdownMenu and triggers item callback', () => {
+  it('opens Dropdown and triggers item callback', () => {
     const onSelect = vi.fn()
     render(() => (
-      <DropdownMenu
+      <Dropdown
         trigger={<Button>Menu</Button>}
         items={[
           { label: 'Rename', onSelect },
@@ -167,19 +167,19 @@ describe('RadioGroup, TagInput, NumberInput & Progress', () => {
   })
 })
 
-describe('DataTable, CodeBlock, Accordion, StatCard, KeyValue, Divider & CopyButton', () => {
-  it('renders DataTable sorting, empty state, CodeBlock, Accordion and StatCard', () => {
+describe('Table, CodeBlock, Accordion, StatCard, Descriptions, Divider & CopyButton', () => {
+  it('renders Table sorting, empty state, CodeBlock, Accordion and StatCard', () => {
     const onSort = vi.fn()
     const [rows, setRows] = createSignal([{ name: 'qoder-cn', ms: 120 }])
     const { getByText } = render(() => (
       <>
         <Divider label="Stats" />
         <StatCard label="Total" value="42" trend={{ label: '+5%', tone: 'green' }} />
-        <KeyValue items={[{ label: 'Key', value: 'Val' }]} />
+        <Descriptions items={[{ label: 'Key', value: 'Val' }]} />
         <CodeBlock title="JSON" language="json" code='{"ok":true}' />
         <CopyButton text="abc" label="Copy ID" />
         <Accordion items={[{ id: 'q1', title: 'Question', content: 'Answer text' }]} />
-        <DataTable
+        <Table
           columns={[
             { key: 'name', header: 'Name', cell: r => r.name },
             { key: 'ms', header: 'Latency', sortable: true, cell: r => `${r.ms}ms` },

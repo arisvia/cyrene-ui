@@ -51,7 +51,7 @@ export const BackToTop: Component<BackToTopProps> = props => {
   )
 }
 
-export interface UnsavedChangesBarProps {
+export interface SaveBarProps {
   show: boolean
   loading?: boolean
   message?: string
@@ -62,7 +62,7 @@ export interface UnsavedChangesBarProps {
   class?: string
 }
 
-export const UnsavedChangesBar: Component<UnsavedChangesBarProps> = props => {
+export const SaveBar: Component<SaveBarProps> = props => {
   const { messages } = useUILocale()
 
   createEffect(() => {

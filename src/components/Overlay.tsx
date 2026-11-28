@@ -252,11 +252,13 @@ export const Drawer: Component<DrawerProps> = props => {
   )
 }
 
-export const Hint: Component<{
+export interface InfoTipProps {
   text: string
   class?: string
   children?: JSX.Element
-}> = props => (
+}
+
+export const InfoTip: Component<InfoTipProps> = props => (
   <Tooltip
     content={<>{props.text}{props.children}</>}
     disabled={!props.text && !props.children}
@@ -368,7 +370,7 @@ export const Tooltip: Component<TooltipProps> = props => {
   )
 }
 
-export interface DropdownMenuItem {
+export interface DropdownItem {
   id?: string
   label?: string
   icon?: JSX.Element
@@ -403,12 +405,12 @@ function clampMenuAnchor(x: number, y: number, align: 'left' | 'right' = 'left',
 }
 
 const MenuPanel: Component<{
-  items: DropdownMenuItem[]
+  items: DropdownItem[]
   activeIdx: number
   ariaLabel?: string
   style: Record<string, string>
   onHoverIdx: (idx: number) => void
-  onSelectItem: (item: DropdownMenuItem) => void
+  onSelectItem: (item: DropdownItem) => void
   refCallback: (el: HTMLDivElement) => void
 }> = props => (
   <div
@@ -457,15 +459,15 @@ const MenuPanel: Component<{
   </div>
 )
 
-export interface DropdownMenuProps {
+export interface DropdownProps {
   trigger: JSX.Element
-  items: DropdownMenuItem[]
+  items: DropdownItem[]
   align?: 'left' | 'right'
   class?: string
   ariaLabel?: string
 }
 
-export const DropdownMenu: Component<DropdownMenuProps> = props => {
+export const Dropdown: Component<DropdownProps> = props => {
   const [open, setOpen] = createSignal(false)
   const [activeIdx, setActiveIdx] = createSignal(-1)
   const [menuStyle, setMenuStyle] = createSignal<Record<string, string>>({})
@@ -711,7 +713,7 @@ export const Popover: Component<PopoverProps> = props => {
 }
 
 export interface ContextMenuProps {
-  items: DropdownMenuItem[]
+  items: DropdownItem[]
   disabled?: boolean
   ariaLabel?: string
   class?: string

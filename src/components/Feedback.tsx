@@ -1,11 +1,17 @@
 import { type Component, type JSX, For, Show, createSignal } from 'solid-js'
-import { useToast, dismiss, pauseToast, resumeToast } from '../lib/toast'
+import { useToast, dismissToast, pauseToast, resumeToast } from '../lib/toast'
 import { useUILocale } from '../locale'
 import { IconAlertCircle, IconAlertTriangle, IconCheck, IconClose, IconInfo } from '../icons'
 import { Button } from './Button'
 import type { BadgeTone, ControlSize } from './types'
 
-export const Badge: Component<{ tone?: BadgeTone; class?: string; children?: JSX.Element }> = props => {
+export interface BadgeProps {
+  tone?: BadgeTone
+  class?: string
+  children?: JSX.Element
+}
+
+export const Badge: Component<BadgeProps> = props => {
   const tones: Record<BadgeTone, string> = {
     green: 'text-success bg-success/12 border-success/30',
     amber: 'text-warning bg-warning/12 border-warning/30',
@@ -78,7 +84,13 @@ export const Empty: Component<EmptyProps> = props => {
   )
 }
 
-export const Spinner: Component<{ size?: ControlSize; tone?: 'accent' | 'current'; class?: string }> = props => {
+export interface SpinnerProps {
+  size?: ControlSize
+  tone?: 'accent' | 'current'
+  class?: string
+}
+
+export const Spinner: Component<SpinnerProps> = props => {
   const sizes = { sm: 'h-3.5 w-3.5', md: 'h-4 w-4', lg: 'h-5 w-5' }
   const toneClass = () => (props.tone === 'current' ? 'border-current/25 border-t-current' : 'border-subtle border-t-accent')
   return (
@@ -89,12 +101,14 @@ export const Spinner: Component<{ size?: ControlSize; tone?: 'accent' | 'current
   )
 }
 
-export const StatusPulse: Component<{
+export interface StatusDotProps {
   status?: 'active' | 'paused' | 'error' | 'idle'
   tone?: 'green' | 'amber' | 'red' | 'blue' | 'accent' | 'gray'
   size?: 'xs' | 'sm' | 'md'
   class?: string
-}> = props => {
+}
+
+export const StatusDot: Component<StatusDotProps> = props => {
   const isPulsing = () => props.status === 'active' || (!props.status && props.tone !== 'gray')
   const tone = () => {
     if (props.tone) return props.tone
@@ -140,7 +154,7 @@ export const StatusPulse: Component<{
   )
 }
 
-export function ToastHost() {
+export function Toaster() {
   const { toasts } = useToast()
   const { messages } = useUILocale()
 
@@ -203,7 +217,7 @@ export function ToastHost() {
               <button
                 type="button"
                 aria-label={messages().close}
-                onClick={() => dismiss(toastItem.id)}
+                onClick={() => dismissToast(toastItem.id)}
                 class="text-faint hover:text-foreground p-1 rounded-md hover:bg-hover transition-colors shrink-0 -mr-1 -mt-1 cursor-pointer"
               >
                 <IconClose size="xs" class="w-3.5 h-3.5" />
@@ -216,14 +230,16 @@ export function ToastHost() {
   )
 }
 
-export const Alert: Component<{
+export interface AlertProps {
   variant?: 'info' | 'success' | 'warning' | 'danger'
   title?: string
   children?: JSX.Element
   closable?: boolean
   onClose?: () => void
   class?: string
-}> = props => {
+}
+
+export const Alert: Component<AlertProps> = props => {
   const { messages } = useUILocale()
   const [closed, setClosed] = createSignal(false)
   const variant = () => props.variant ?? 'info'
@@ -287,17 +303,23 @@ export const Alert: Component<{
   )
 }
 
-export const Skeleton: Component<{ class?: string }> = props => (
+export interface SkeletonProps {
+  class?: string
+}
+
+export const Skeleton: Component<SkeletonProps> = props => (
   <div class={`animate-pulse rounded-control bg-hover ${props.class ?? 'h-4 w-full'}`} aria-hidden="true" />
 )
 
-export const LoadState: Component<{
+export interface AsyncStateProps {
   ready: boolean
   error: boolean
   onRetry: () => void
   fallback: JSX.Element
   children?: JSX.Element
-}> = props => {
+}
+
+export const AsyncState: Component<AsyncStateProps> = props => {
   const { messages } = useUILocale()
   return (
     <>

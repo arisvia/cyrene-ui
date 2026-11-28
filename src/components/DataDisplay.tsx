@@ -4,7 +4,7 @@ import { IconArrowUpDown, IconChevronDown, IconChevronUp } from '../icons'
 import { CopyButton } from './Button'
 import { Empty, Skeleton } from './Feedback'
 
-export interface DataTableColumn<T> {
+export interface TableColumn<T> {
   key: string
   header: JSX.Element
   sortable?: boolean
@@ -13,8 +13,8 @@ export interface DataTableColumn<T> {
   cell: (row: T, index: number) => JSX.Element
 }
 
-export interface DataTableProps<T> {
-  columns: Array<DataTableColumn<T>>
+export interface TableProps<T> {
+  columns: Array<TableColumn<T>>
   data: T[]
   keyField?: keyof T | ((row: T, index: number) => string | number)
   loading?: boolean
@@ -28,7 +28,7 @@ export interface DataTableProps<T> {
   class?: string
 }
 
-export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
+export function Table<T>(props: TableProps<T>): JSX.Element {
   const { messages } = useUILocale()
   const pad = () => (props.compact ? 'px-3 py-2' : 'px-4 py-3')
 

@@ -47,7 +47,7 @@ function scheduleTimer(id: number, delay: number) {
   const existing = timerStates.get(id)
   if (existing?.timer) clearTimeout(existing.timer)
   const timer = setTimeout(() => {
-    dismiss(id)
+    dismissToast(id)
   }, delay)
   timerStates.set(id, {
     timer,
@@ -57,7 +57,7 @@ function scheduleTimer(id: number, delay: number) {
   })
 }
 
-export function dismiss(id: number) {
+export function dismissToast(id: number) {
   clearTimer(id)
   setToasts(t => t.filter(x => x.id !== id))
 }
@@ -76,7 +76,7 @@ export function resumeToast(id: number) {
   const entry = timerStates.get(id)
   if (!entry || !entry.paused) return
   if (entry.remaining <= 0) {
-    dismiss(id)
+    dismissToast(id)
     return
   }
   scheduleTimer(id, entry.remaining)
@@ -95,7 +95,7 @@ function push(kind: ToastKind, message: string, opts?: ToastOptions | string): n
   if (!duplicate) {
     const subsumed = sameKind.find(t => message.includes(t.message))
     if (subsumed) {
-      dismiss(subsumed.id)
+      dismissToast(subsumed.id)
     } else {
       const superseding = sameKind.find(t => t.message.includes(message))
       if (superseding) return superseding.id
@@ -130,7 +130,7 @@ export const toast = {
   error: (m: string, opts?: ToastOptions | string) => push('error', m, opts),
   warning: (m: string, opts?: ToastOptions | string) => push('warning', m, opts),
   info: (m: string, opts?: ToastOptions | string) => push('info', m, opts),
-  dismiss,
+  dismiss: dismissToast,
   pause: pauseToast,
   resume: resumeToast,
   clear: clearToasts,

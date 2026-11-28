@@ -6,22 +6,21 @@ import {
   Button,
   Checkbox,
   Empty,
-  Field,
   FileUpload,
-  Hint,
+  FormField,
   IconButton,
+  InfoTip,
   Input,
   Modal,
   NumberInput,
   PageHeader,
   Segmented,
-  SegmentedControl,
   Select,
   Slider,
+  Switch,
   TabTransition,
   TagInput,
   Textarea,
-  Toggle,
 } from '../../index'
 
 afterEach(() => {
@@ -29,8 +28,8 @@ afterEach(() => {
   document.body.style.overflow = ''
 })
 
-describe('Button & IconButton', () => {
-  it('renders loading state disabled and aria-busy', () => {
+describe('Button, IconButton & PageHeader', () => {
+  it('renders loading state disabled, aria-busy, and current-color Spinner', () => {
     const onClick = vi.fn()
     const { getByRole } = render(() => (
       <Button variant="primary" loading onClick={onClick}>
@@ -72,7 +71,7 @@ describe('Button & IconButton', () => {
   })
 })
 
-describe('Input, Textarea & Field', () => {
+describe('Input, Textarea & FormField', () => {
   it('supports clearable button and password reveal toggle on Input', () => {
     const [val, setVal] = createSignal('secret')
     const { container, getByRole } = render(() => (
@@ -98,18 +97,18 @@ describe('Input, Textarea & Field', () => {
     expect(getByText('5 / 50')).toBeTruthy()
   })
 
-  it('renders Field with error state without wrapping controls in <label>', () => {
+  it('renders FormField with error state without wrapping controls in <label>', () => {
     const { container, getByRole } = render(() => (
-      <Field label="Token" for="tok-input" required error="Token is required">
+      <FormField label="Token" for="tok-input" required error="Token is required">
         <Input id="tok-input" value="" invalid />
-      </Field>
+      </FormField>
     ))
     expect(container.querySelector('label')?.getAttribute('for')).toBe('tok-input')
     expect(getByRole('alert').textContent).toContain('Token is required')
   })
 })
 
-describe('Select keyboard navigation', () => {
+describe('Select & Segmented keyboard navigation', () => {
   it('ArrowDown/ArrowUp moves highlight without firing onChange until Enter and renders groups & invalid', async () => {
     const onChange = vi.fn()
     render(() => (
@@ -144,9 +143,8 @@ describe('Select keyboard navigation', () => {
     expect(combo.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('supports SegmentedControl keyboard arrows, Segmented alias, and invalid flags on NumberInput/TagInput', () => {
+  it('supports Segmented keyboard arrows and invalid flags on NumberInput/TagInput', () => {
     const [seg, setSeg] = createSignal<'x' | 'y'>('x')
-    expect(Segmented).toBe(SegmentedControl)
     const { getAllByRole, getByRole, container } = render(() => (
       <>
         <Segmented
@@ -171,7 +169,7 @@ describe('Select keyboard navigation', () => {
   })
 })
 
-describe('Checkbox, Toggle & Slider', () => {
+describe('Checkbox, Switch & Slider', () => {
   it('supports indeterminate state and switches alignment with description', () => {
     const [desc, setDesc] = createSignal<string | undefined>(undefined)
     const { container } = render(() => <Checkbox indeterminate description={desc()} label="Option" />)
@@ -189,7 +187,7 @@ describe('Checkbox, Toggle & Slider', () => {
 
   it('toggles switch role properly', () => {
     const onChange = vi.fn()
-    const { getByRole } = render(() => <Toggle ariaLabel="Switch" checked={false} onChange={onChange} />)
+    const { getByRole } = render(() => <Switch ariaLabel="Switch" checked={false} onChange={onChange} />)
     fireEvent.click(getByRole('switch'))
     expect(onChange).toHaveBeenCalledWith(true)
   })
@@ -205,7 +203,7 @@ describe('Checkbox, Toggle & Slider', () => {
   })
 })
 
-describe('Modal, Alert, Empty, Hint, FileUpload & TabTransition', () => {
+describe('Modal, Alert, Empty, InfoTip, FileUpload & TabTransition', () => {
   it('closes Modal on Escape and locks body scroll', () => {
     const onClose = vi.fn()
     render(() => (
@@ -232,12 +230,12 @@ describe('Modal, Alert, Empty, Hint, FileUpload & TabTransition', () => {
     expect(queryByRole('alert')).toBeNull()
   })
 
-  it('renders Empty, Hint, FileUpload and TabTransition', () => {
+  it('renders Empty, InfoTip, FileUpload and TabTransition', () => {
     const [tab] = createSignal<'a' | 'b'>('a')
     const { getByText, getByRole } = render(() => (
       <>
         <Empty message="Nothing here" />
-        <Hint text="Helpful tip" />
+        <InfoTip text="Helpful tip" />
         <FileUpload accept=".json" />
         <TabTransition value={tab()} views={{ a: () => <span>Tab A</span>, b: () => <span>Tab B</span> }} />
       </>

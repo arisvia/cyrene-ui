@@ -49,7 +49,7 @@ function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Recor
   }
 }
 
-export const Select: Component<{
+export interface SelectProps {
   value?: string
   options: (SelectOption | { value: string; label: string })[]
   onChange?: (v: string) => void
@@ -60,7 +60,9 @@ export const Select: Component<{
   disabled?: boolean
   invalid?: boolean
   align?: 'left' | 'right'
-}> = props => {
+}
+
+export const Select: Component<SelectProps> = props => {
   const { messages } = useUILocale()
   const [open, setOpen] = createSignal(false)
   const [search, setSearch] = createSignal('')
@@ -369,13 +371,15 @@ export const Select: Component<{
   )
 }
 
-export const Toggle: Component<{
+export interface SwitchProps {
   ariaLabel: string
   checked?: boolean
   disabled?: boolean
   size?: 'sm' | 'md'
   onChange?: (v: boolean) => void
-}> = props => {
+}
+
+export const Switch: Component<SwitchProps> = props => {
   const isSm = () => props.size === 'sm'
   return (
     <button
@@ -478,24 +482,24 @@ export const Checkbox: Component<CheckboxProps> = props => {
   )
 }
 
-export interface SegmentedControlOption<T extends string = string> {
+export interface SegmentedOption<T extends string = string> {
   value: T
   label: JSX.Element
   icon?: JSX.Element
   disabled?: boolean
 }
 
-export interface SegmentedControlProps<T extends string = string> {
+export interface SegmentedProps<T extends string = string> {
   value: T
   onChange: (value: T) => void
-  options: Array<SegmentedControlOption<T>>
+  options: Array<SegmentedOption<T>>
   size?: ControlSize
   block?: boolean
   ariaLabel?: string
   class?: string
 }
 
-export function SegmentedControl<T extends string = string>(props: SegmentedControlProps<T>): JSX.Element {
+export function Segmented<T extends string = string>(props: SegmentedProps<T>): JSX.Element {
   const size = () => props.size ?? 'sm'
   const [thumb, setThumb] = createSignal<{ left: number; width: number }>({ left: 0, width: 0 })
   let listRef: HTMLDivElement | undefined
@@ -612,8 +616,6 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
     </div>
   )
 }
-
-export const Segmented = SegmentedControl
 
 export interface SliderProps {
   value: number

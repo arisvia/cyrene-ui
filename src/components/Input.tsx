@@ -181,7 +181,7 @@ export const Textarea: Component<TextareaProps> = props => {
   )
 }
 
-export interface FieldProps {
+export interface FormFieldProps {
   label: string
   for?: string
   hint?: string
@@ -191,7 +191,7 @@ export interface FieldProps {
   children?: JSX.Element
 }
 
-export const Field: Component<FieldProps> = props => (
+export const FormField: Component<FormFieldProps> = props => (
   <div class={`block space-y-1.5 ${props.class ?? ''}`}>
     <label
       for={props.for}
