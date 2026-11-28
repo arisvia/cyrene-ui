@@ -1,0 +1,418 @@
+import { For, createSignal } from 'solid-js'
+import {
+  Accordion,
+  Alert,
+  BackToTop,
+  Badge,
+  Breadcrumb,
+  Button,
+  Card,
+  Checkbox,
+  CircularProgress,
+  CodeBlock,
+  ConfirmDialogHost,
+  CopyButton,
+  DataTable,
+  Divider,
+  Drawer,
+  DropdownMenu,
+  Empty,
+  Field,
+  FileUpload,
+  Hint,
+  IconActivity,
+  IconCheck,
+  IconCode,
+  IconHome,
+  IconLayers,
+  IconMoreVertical,
+  IconPlus,
+  IconSearch,
+  IconSettings,
+  IconSparkles,
+  IconSun,
+  IconMoon,
+  IconButton,
+  Input,
+  Kbd,
+  KeyValue,
+  LoadState,
+  Modal,
+  NumberInput,
+  PageHeader,
+  Pagination,
+  Progress,
+  RadioGroup,
+  SegmentedControl,
+  Select,
+  Skeleton,
+  Slider,
+  Spinner,
+  StatCard,
+  StatusPulse,
+  TabTransition,
+  Tabs,
+  TagInput,
+  Textarea,
+  ToastHost,
+  Toggle,
+  Tooltip,
+  UIProvider,
+  UnsavedChangesBar,
+  alert,
+  confirm,
+  toast,
+  useThemeStore,
+  type UILocale,
+} from '../src'
+
+interface DemoRow {
+  id: string
+  name: string
+  protocol: string
+  latency: number
+  status: 'active' | 'paused' | 'error'
+}
+
+const DEMO_ROWS: DemoRow[] = [
+  { id: '1', name: 'qoder-cn', protocol: 'OpenAI Chat', latency: 412, status: 'active' },
+  { id: '2', name: 'codebuddy-cn', protocol: 'OpenAI Chat', latency: 538, status: 'active' },
+  { id: '3', name: 'antigravity', protocol: 'Gemini Native', latency: 295, status: 'paused' },
+]
+
+export default function App() {
+  const theme = useThemeStore()
+  const [locale, setLocale] = createSignal<UILocale>('zh-CN')
+  const [section, setSection] = createSignal<'inputs' | 'overlay' | 'data' | 'feedback'>('inputs')
+
+  const [textVal, setTextVal] = createSignal('sk-cyrene-demo-token')
+  const [pwdVal, setPwdVal] = createSignal('secret-passphrase')
+  const [areaVal, setAreaVal] = createSignal('Supports multi-line input and character counting.')
+  const [numVal, setNumVal] = createSignal(3)
+  const [selectVal, setSelectVal] = createSignal('lossless')
+  const [radioVal, setRadioVal] = createSignal('chat')
+  const [toggleVal, setToggleVal] = createSignal(true)
+  const [checkVal, setCheckVal] = createSignal(true)
+  const [sliderVal, setSliderVal] = createSignal(72)
+  const [tags, setTags] = createSignal(['qoder-cn', 'codebuddy-cn'])
+  const [dirty, setDirty] = createSignal(false)
+
+  const [modalOpen, setModalOpen] = createSignal(false)
+  const [drawerOpen, setDrawerOpen] = createSignal(false)
+  const [page, setPage] = createSignal(2)
+  const [sortDir, setSortDir] = createSignal<'asc' | 'desc'>('asc')
+  const [file, setFile] = createSignal<File | null>(null)
+  const [loadReady, setLoadReady] = createSignal(true)
+
+  const sortedRows = () =>
+    [...DEMO_ROWS].sort((a, b) => (sortDir() === 'asc' ? a.latency - b.latency : b.latency - a.latency))
+
+  return (
+    <UIProvider locale={locale()}>
+      <div class="min-h-screen bg-bg text-text pb-24">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+          <PageHeader
+            sticky
+            title="Cyrene UI Showcase"
+            subtitle="Shared Liquid Glass Solid.js + Tailwind CSS v4 component library"
+            badge={<Badge tone="indigo">v0.1.0</Badge>}
+            actions={
+              <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 mr-1">
+                  <For each={theme.colorOptions}>
+                    {opt => (
+                      <button
+                        type="button"
+                        aria-label={opt.label}
+                        title={opt.label}
+                        onClick={() => theme.setColor(opt.id)}
+                        class={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
+                          theme.color() === opt.id ? 'border-foreground scale-110' : 'border-transparent opacity-75 hover:opacity-100'
+                        }`}
+                        style={{ 'background-color': opt.primary }}
+                      />
+                    )}
+                  </For>
+                </div>
+                <SegmentedControl<UILocale>
+                  value={locale()}
+                  onChange={setLocale}
+                  options={[
+                    { value: 'zh-CN', label: '中文' },
+                    { value: 'en-US', label: 'EN' },
+                  ]}
+                />
+                <IconButton
+                  variant="secondary"
+                  aria-label="Toggle theme mode"
+                  onClick={e => theme.toggleMode(e)}
+                >
+                  {theme.mode() === 'light' ? <IconMoon size={16} /> : <IconSun size={16} />}
+                </IconButton>
+              </div>
+            }
+          >
+            <Tabs
+              value={section()}
+              onChange={setSection}
+              items={[
+                { value: 'inputs', label: '表单与输入', icon: <IconSettings size={14} /> },
+                { value: 'overlay', label: '浮层与交互', icon: <IconLayers size={14} /> },
+                { value: 'data', label: '数据展示', icon: <IconCode size={14} /> },
+                { value: 'feedback', label: '反馈与导航', icon: <IconSparkles size={14} />, badge: 'New' },
+              ]}
+            />
+          </PageHeader>
+
+          <TabTransition
+            value={section()}
+            order={['inputs', 'overlay', 'data', 'feedback']}
+            views={{
+              inputs: () => (
+                <div class="space-y-6">
+                  <Card class="p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                      <h2 class="text-sm font-semibold">Buttons, Copy & Kbd</h2>
+                      <Hint text="Standard button variants share consistent heights via controlSizes." />
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <Button variant="primary" size="sm">Primary SM</Button>
+                      <Button variant="secondary" size="md">Secondary MD</Button>
+                      <Button variant="ghost" size="md">Ghost</Button>
+                      <Button variant="danger" size="md">Danger</Button>
+                      <Button variant="primary" loading>Loading</Button>
+                      <CopyButton text="https://github.com/arisvia/cyrene-ui" label="Copy Repo" />
+                      <Divider orientation="vertical" class="h-5" />
+                      <span class="text-xs text-muted inline-flex items-center gap-1">
+                        Save <Kbd>Ctrl</Kbd> + <Kbd>S</Kbd>
+                      </span>
+                    </div>
+                  </Card>
+
+                  <Card class="p-5 space-y-4">
+                    <h2 class="text-sm font-semibold">Inputs, NumberInput, Select & TagInput</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <Field label="Search / Clearable Input" required hint="Includes prefix slot & clear button">
+                        <Input
+                          value={textVal()}
+                          onInput={v => { setTextVal(v); setDirty(true) }}
+                          prefix={<IconSearch size={14} />}
+                          clearable
+                        />
+                      </Field>
+                      <Field label="Password with Toggle">
+                        <Input
+                          type="password"
+                          passwordToggle
+                          value={pwdVal()}
+                          onInput={setPwdVal}
+                        />
+                      </Field>
+                      <Field label="Select with Keyboard Nav">
+                        <Select
+                          value={selectVal()}
+                          onChange={v => { setSelectVal(v); setDirty(true) }}
+                          options={[
+                            { value: 'lossless', label: 'Lossless Clean', badge: 'SAFE', description: 'Only strips ANSI & blank lines' },
+                            { value: 'balanced', label: 'Balanced Trim', badge: 'STD' },
+                            { value: 'aggressive', label: 'Aggressive', badge: 'MAX' },
+                          ]}
+                        />
+                      </Field>
+                      <Field label="Number Stepper (1 - 10)">
+                        <NumberInput value={numVal()} onChange={setNumVal} min={1} max={10} />
+                      </Field>
+                    </div>
+                    <Field label="TagInput with Quick Suggestions">
+                      <TagInput
+                        values={tags()}
+                        onChange={v => { setTags(v); setDirty(true) }}
+                        suggestions={[
+                          { value: 'qoder-cn' },
+                          { value: 'codebuddy-cn' },
+                          { value: 'antigravity' },
+                          { value: 'grok-cli' },
+                        ]}
+                      />
+                    </Field>
+                    <Field label="Textarea with Character Count">
+                      <Textarea value={areaVal()} onInput={setAreaVal} rows={3} maxLength={200} showCount />
+                    </Field>
+                  </Card>
+
+                  <Card class="p-5 space-y-4">
+                    <h2 class="text-sm font-semibold">Selection & Range Controls</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <RadioGroup
+                        variant="card"
+                        value={radioVal()}
+                        onChange={setRadioVal}
+                        options={[
+                          { value: 'chat', label: 'Chat Completions', description: 'Zero translation overhead for OpenAI-native relays' },
+                          { value: 'messages', label: 'Anthropic Messages', description: 'Translates via Claude adapter' },
+                        ]}
+                      />
+                      <div class="space-y-4">
+                        <div class="flex items-center justify-between">
+                          <Checkbox checked={checkVal()} onChange={setCheckVal} label="Enable focus ring buffer" />
+                          <Toggle ariaLabel="Feature toggle" checked={toggleVal()} onChange={setToggleVal} />
+                        </div>
+                        <Slider label="Context Budget" value={sliderVal()} unit="%" onChange={setSliderVal} />
+                        <FileUpload value={file()} onChange={setFile} accept=".json,.md" />
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+              ),
+              overlay: () => (
+                <Card class="p-5 space-y-5">
+                  <h2 class="text-sm font-semibold">Modal, Drawer, Confirm Queue & DropdownMenu</h2>
+                  <div class="flex flex-wrap items-center gap-3">
+                    <Button variant="primary" onClick={() => setModalOpen(true)}>Open Modal</Button>
+                    <Button variant="secondary" onClick={() => setDrawerOpen(true)}>Open Drawer</Button>
+                    <Button
+                      variant="danger"
+                      onClick={async () => {
+                        const ok = await confirm({ message: 'Queue-safe confirm dialog. Proceed?', variant: 'danger' })
+                        if (ok) toast.success('Confirmed')
+                      }}
+                    >
+                      Trigger Confirm
+                    </Button>
+                    <Button
+                      onClick={() => alert('Alert dialog merged from subrefine + queue support.', 'Notice')}
+                    >
+                      Trigger Alert
+                    </Button>
+                    <DropdownMenu
+                      trigger={
+                        <Button variant="secondary">
+                          <span>Actions</span>
+                          <IconMoreVertical size={14} />
+                        </Button>
+                      }
+                      items={[
+                        { label: 'New Item', icon: <IconPlus size={13} />, shortcut: '⌘N', onSelect: () => toast.info('Selected New Item') },
+                        { label: 'Mark Done', icon: <IconCheck size={13} />, onSelect: () => toast.success('Marked Done') },
+                        { divider: true },
+                        { label: 'Delete Entry', danger: true, onSelect: () => toast.warning('Delete clicked') },
+                      ]}
+                    />
+                    <Tooltip content="Floating accessible tooltip on hover & focus">
+                      <Button variant="ghost">Hover / Focus Tooltip</Button>
+                    </Tooltip>
+                  </div>
+                </Card>
+              ),
+              data: () => (
+                <div class="space-y-5">
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <StatCard label="Requests / 24h" value="12,480" trend={{ label: '+14.2%', tone: 'green' }} icon={<IconActivity size={18} />} />
+                    <StatCard label="Avg Latency" value="415 ms" hint="P50 upstream completion latency" />
+                    <StatCard label="Active Relays" value="4 / 5" trend={{ label: 'Healthy', tone: 'indigo' }} />
+                  </div>
+
+                  <DataTable
+                    columns={[
+                      { key: 'name', header: 'Provider', cell: r => <span class="font-mono font-medium">{r.name}</span> },
+                      { key: 'protocol', header: 'Protocol', cell: r => <Badge tone="blue">{r.protocol}</Badge> },
+                      { key: 'latency', header: 'Latency (ms)', sortable: true, align: 'right', cell: r => <span class="font-mono tabular-nums">{r.latency}</span> },
+                      { key: 'status', header: 'State', cell: r => <div class="inline-flex items-center gap-2"><StatusPulse status={r.status} /><span>{r.status}</span></div> },
+                    ]}
+                    data={sortedRows()}
+                    sortBy="latency"
+                    sortDir={sortDir()}
+                    onSort={(_, dir) => setSortDir(dir)}
+                  />
+
+                  <Card class="p-5 space-y-4">
+                    <KeyValue
+                      items={[
+                        { label: 'Upstream Mode', value: 'OpenAI Chat Completions' },
+                        { label: 'RTK Compression', value: 'lossless' },
+                        { label: 'Cache Strategy', value: 'LRU (2000 entries, 1h TTL)', span: 2 },
+                      ]}
+                    />
+                    <CodeBlock
+                      title="Usage Example"
+                      language="css"
+                      code={`@import 'cyrene-ui/fonts.css';\n@import 'cyrene-ui/theme.css';\n@source '../node_modules/cyrene-ui/src';`}
+                    />
+                    <Accordion
+                      items={[
+                        { id: '1', title: 'Why source-level SolidJS distribution?', content: 'Consumers compile cyrene-ui with their own solid-js runtime so signals never split across bundle boundaries.' },
+                        { id: '2', title: 'Can non-Go projects use it?', content: 'Yes, any Solid.js + Vite + Tailwind CSS v4 frontend (Go, Rust, C++ WebView) can import the exact same package.' },
+                      ]}
+                    />
+                  </Card>
+                </div>
+              ),
+              feedback: () => (
+                <div class="space-y-5">
+                  <Card class="p-5 space-y-4">
+                    <Breadcrumb
+                      items={[
+                        { label: 'Home', icon: <IconHome size={12} />, onClick: () => setSection('inputs') },
+                        { label: 'Components', onClick: () => setSection('data') },
+                        { label: 'Feedback & Navigation' },
+                      ]}
+                    />
+                    <Divider label="Alerts & Toasts" />
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <Alert variant="success" title="Release Published" closable>v1.14.1 artifacts uploaded.</Alert>
+                      <Alert variant="warning" title="Rate Limit Notice">Sibling connection standby active.</Alert>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <Button size="sm" onClick={() => toast.success('Operation completed (hover pauses auto-close)')}>Show Success Toast</Button>
+                      <Button size="sm" onClick={() => toast.error('Upstream returned HTTP 502', 'Gateway Error')}>Show Error Toast</Button>
+                      <Button size="sm" onClick={() => setLoadReady(r => !r)}>Toggle LoadState Skeleton</Button>
+                    </div>
+                    <Divider label="Progress & LoadState" />
+                    <div class="flex items-center gap-6 flex-wrap">
+                      <div class="flex-1 min-w-52 space-y-3">
+                        <Progress value={sliderVal()} label="Quota Remaining" showValue tone="accent" />
+                        <Progress indeterminate label="Syncing Model Catalog..." size="sm" tone="info" />
+                      </div>
+                      <CircularProgress value={sliderVal()} tone="success" />
+                      <Spinner size="lg" />
+                    </div>
+                    <LoadState ready={loadReady()} error={false} onRetry={() => setLoadReady(true)} fallback={<Skeleton class="h-12 w-full" />}>
+                      <Empty title="All Systems Nominal" description="Switch LoadState toggle above to preview the skeleton state." />
+                    </LoadState>
+                    <Pagination page={page()} totalPages={12} showSummary onChange={setPage} />
+                  </Card>
+                </div>
+              ),
+            }}
+          />
+        </div>
+
+        <Modal open={modalOpen()} onClose={() => setModalOpen(false)} title="Cyrene UI Modal" footer={<Button variant="primary" onClick={() => setModalOpen(false)}>Close</Button>}>
+          <p class="text-xs text-muted leading-relaxed">Supports Escape key dismissal, backdrop blur, focus trapping, and scroll lock.</p>
+        </Modal>
+
+        <Drawer open={drawerOpen()} onClose={() => setDrawerOpen(false)} title="Detail Drawer" footer={<Button variant="primary" onClick={() => setDrawerOpen(false)}>Done</Button>}>
+          <KeyValue
+            columns={1}
+            items={[
+              { label: 'Side', value: 'Right slide-over' },
+              { label: 'Accessibility', value: 'Focus trap + Escape + ARIA modal dialog' },
+            ]}
+          />
+        </Drawer>
+
+        <UnsavedChangesBar
+          show={dirty()}
+          onReset={() => setDirty(false)}
+          onSave={() => {
+            setDirty(false)
+            toast.success('Demo changes saved')
+          }}
+        />
+        <BackToTop />
+        <ToastHost />
+        <ConfirmDialogHost />
+      </div>
+    </UIProvider>
+  )
+}
