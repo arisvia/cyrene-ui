@@ -1,0 +1,65 @@
+name: Release Packaging
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    name: Verify, Pack Tarball & Publish GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install & Verify
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Pack Release Tarball & Verify Contents
+        run: |
+          mkdir -p release-assets
+          npm pack --pack-destination release-assets
+          TARBALL=$(find release-assets -maxdepth 1 -type f -name '*.tgz' | head -n 1)
+          if [ -z "${TARBALL}" ]; then
+            echo "Error: tarball not generated"
+            exit 1
+          fi
+          tar -tzf "${TARBALL}" | tee release-contents.txt
+          grep -qx "package/src/index.ts" release-contents.txt
+          if grep -q "^package/dev/" release-contents.txt; then
+            echo "Error: showcase dev/ files must not be packed into release tarball"
+            exit 1
+          fi
+          cd release-assets && sha256sum *.tgz > checksums.txt && cd ..
+
+      - name: Extract Release Notes
+        run: |
+          VERSION_NUM="${GITHUB_REF_NAME#v}"
+          awk -v ver="${VERSION_NUM}" '
+            index($0, "## [" ver "]") == 1 { flag=1; print; next }
+            index($0, "## [") == 1 && flag { flag=0; exit }
+            flag { print }
+          ' CHANGELOG.md > RELEASE_NOTES.md
+          if [ ! -s RELEASE_NOTES.md ]; then
+            echo "Error: Release notes for ${GITHUB_REF_NAME} not found or empty in CHANGELOG.md"
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: release-assets/*
+          body_path: RELEASE_NOTES.md
