@@ -418,7 +418,7 @@ const MenuPanel: Component<{
     role="menu"
     aria-label={props.ariaLabel ?? 'Menu'}
     style={props.style}
-    class="rounded-xl glass-float p-1.5 flex flex-col gap-0.5 overflow-y-auto px-1 shadow-xl animate-fade-in"
+    class="rounded-xl glass-float p-1.5 flex flex-col gap-0.5 overflow-y-auto shadow-xl animate-fade-in"
   >
     <For each={props.items}>
       {(item, idx) => (

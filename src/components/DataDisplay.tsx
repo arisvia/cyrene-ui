@@ -39,7 +39,7 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
   }
 
   return (
-    <div class={`w-full overflow-x-auto rounded-card border border-glass-border glass-card ${props.class ?? ''}`}>
+    <div class={`w-full overflow-x-auto rounded-card glass-card ${props.class ?? ''}`}>
       <table class="w-full border-collapse text-xs">
         <thead>
           <tr class="border-b border-subtle bg-surface-inset/60 text-faint">
@@ -203,7 +203,7 @@ export const Accordion: Component<AccordionProps> = props => {
   }
 
   return (
-    <div class={`divide-y divide-subtle rounded-card border border-glass-border glass-card overflow-hidden ${props.class ?? ''}`}>
+    <div class={`divide-y divide-subtle rounded-card glass-card overflow-hidden ${props.class ?? ''}`}>
       <For each={props.items}>
         {item => {
           const expanded = () => isOpen(item.id)

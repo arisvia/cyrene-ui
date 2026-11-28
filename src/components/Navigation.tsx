@@ -110,7 +110,7 @@ export const SaveBar: Component<SaveBarProps> = props => {
             >
               <IconCheck size={14} />
               <span>{props.saveLabel ?? messages().saveChanges}</span>
-              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1 py-0.2 rounded bg-white/20 text-on-accent leading-none">
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1 py-0.2 rounded bg-current/15 text-on-accent leading-none">
                 Ctrl+S
               </kbd>
             </Button>

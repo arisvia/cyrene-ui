@@ -118,8 +118,9 @@ export default function App() {
 
   return (
     <UIProvider locale={locale()}>
-      <div class="min-h-screen bg-bg text-text pb-24">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div class="relative min-h-screen bg-bg text-text pb-24">
+        <div class="app-ambient" aria-hidden="true" />
+        <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
           <PageHeader
             sticky
             title="Cyrene UI Showcase"
