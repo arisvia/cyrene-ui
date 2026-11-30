@@ -18,7 +18,6 @@
     --theme-mix-dark-hover: 55%;
     --theme-mix-light: 88%;
     --theme-mix-light-hover: 76%;
-    --ambient-hue: 65deg;
 
     --accent: color-mix(in srgb, var(--theme-primary) var(--theme-mix-dark), hsl(0 0% 100%));
     --accent-hover: color-mix(in srgb, var(--theme-primary) var(--theme-mix-dark-hover), hsl(0 0% 100%));
@@ -73,7 +72,6 @@
     --theme-mix-dark-hover: 60%;
     --theme-mix-light: 85%;
     --theme-mix-light-hover: 72%;
-    --ambient-hue: 15deg;
   }
 
   :root[data-theme-color="mint"], [data-theme-color="mint"] {
@@ -85,7 +83,6 @@
     --theme-mix-dark-hover: 60%;
     --theme-mix-light: 85%;
     --theme-mix-light-hover: 72%;
-    --ambient-hue: 310deg;
   }
 
   :root[data-theme-color="violet"], [data-theme-color="violet"] {
@@ -97,7 +94,6 @@
     --theme-mix-dark-hover: 55%;
     --theme-mix-light: 85%;
     --theme-mix-light-hover: 72%;
-    --ambient-hue: 100deg;
   }
 
   .light {
@@ -136,7 +132,7 @@
     --ring-soft: color-mix(in srgb, var(--accent) 12%, transparent);
     --accent-shadow: 0 2px 8px -2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
     --scroll-thumb: hsl(215 16% 45% / 0.28);
-    --ambient-opacity: 0.035;
+    --ambient-opacity: 0.18;
     color-scheme: light;
   }
 
@@ -293,11 +289,10 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(60% 50% at 15% 15%, color-mix(in srgb, var(--theme-primary) 55%, transparent), transparent 70%),
-      radial-gradient(50% 45% at 85% 20%, color-mix(in srgb, var(--theme-secondary) 48%, transparent), transparent 72%),
-      radial-gradient(55% 50% at 50% 90%, color-mix(in srgb, var(--theme-primary) 35%, transparent), transparent 75%);
-    filter: hue-rotate(var(--ambient-hue, 65deg));
-    transition: filter 300ms ease, opacity 300ms ease;
+      radial-gradient(60% 50% at 15% 15%, color-mix(in srgb, var(--theme-primary) 58%, transparent), transparent 70%),
+      radial-gradient(50% 45% at 85% 20%, color-mix(in srgb, var(--theme-secondary) 50%, transparent), transparent 72%),
+      radial-gradient(55% 50% at 50% 90%, color-mix(in srgb, var(--theme-primary) 38%, transparent), transparent 75%);
+    transition: opacity 300ms ease;
     opacity: var(--ambient-opacity);
   }
   .custom-background .app-ambient { display: none; }
@@ -347,8 +342,13 @@
 }
 
 @layer utilities {
-  [data-scrolled='true'] .glass-sticky { background-color: color-mix(in srgb, var(--bg-elevated) 96%, transparent); box-shadow: var(--glass-depth); }
-  .custom-background[data-scrolled='true'] .glass-sticky { background-color: color-mix(in srgb, var(--bg-elevated) calc(min(var(--app-surface-alpha) + 0.2, 0.96) * 100%), transparent); }
+  [data-scrolled='true'] .glass-sticky,
+  [data-scrolled='true'].glass-sticky { background-color: color-mix(in srgb, var(--bg-elevated) 96%, transparent); box-shadow: var(--glass-depth); }
+  .custom-background[data-scrolled='true'] .glass-sticky,
+  .custom-background [data-scrolled='true'] .glass-sticky,
+  .custom-background [data-scrolled='true'].glass-sticky {
+    background-color: color-mix(in srgb, var(--bg-elevated) calc(min(var(--app-surface-alpha) + 0.2, 0.96) * 100%), transparent);
+  }
   @supports not (backdrop-filter: blur(1px)) {
     .glass-panel, .glass-card, .glass-float, .glass-sticky, .app-sidebar { background-color: var(--bg-elevated); }
   }
