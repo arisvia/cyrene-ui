@@ -16,6 +16,7 @@
 - **表单控件（四）**：`RadioGroup`/`Segmented` 接入 `FormField` 上下文（id/aria-describedby/aria-invalid），标签点击与读屏关联生效。
 - **表单控件（五）**：`TagInput` 达到 `maxTags` 不再禁用输入框，保留 Backspace 删除路径（新增仍由 addTags 上限拦截）。
 - **文件上传**：拖拽路径执行 `accept` 过滤（含 `*/*` 通配与 MIME 前缀），dragleave 对子元素豁免防高亮闪烁。
+- **外壳**：视口跨越断点进入桌面布局时自动关闭移动端抽屉，释放滚动锁。
 
 ## [0.2.0] - 2026-11-30
 

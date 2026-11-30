@@ -103,6 +103,13 @@ const BREAKPOINT_CLASSES: Record<
   },
 }
 
+const BREAKPOINT_MEDIA: Record<AppShellBreakpoint, string> = {
+  sm: '(min-width: 40rem)',
+  md: '(min-width: 48rem)',
+  lg: '(min-width: 64rem)',
+  xl: '(min-width: 80rem)',
+}
+
 export const AppShell: Component<AppShellProps> = props => {
   const { messages } = useUILocale()
   const [internalCollapsed, setInternalCollapsed] = createSignal(
@@ -136,6 +143,18 @@ export const AppShell: Component<AppShellProps> = props => {
     window.addEventListener('scroll', onScroll, { passive: true })
     onScroll()
     onCleanup(() => window.removeEventListener('scroll', onScroll))
+  })
+
+  // Growing past the breakpoint hides the hamburger; close the drawer so it can't strand the UI.
+  createEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mql = window.matchMedia(BREAKPOINT_MEDIA[props.breakpoint ?? 'lg'])
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileOpen(false)
+    }
+    if (mql.matches) setMobileOpen(false)
+    mql.addEventListener('change', onChange)
+    onCleanup(() => mql.removeEventListener('change', onChange))
   })
 
   const renderNavList = (isCollapsed: () => boolean, closeDrawer?: () => void) => (
