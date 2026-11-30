@@ -7,15 +7,12 @@ export interface CardProps {
   hover?: boolean
   onClick?: () => void
   children?: JSX.Element
-  ref?: HTMLDivElement | ((el: HTMLDivElement) => void)
+  ref?: (el: HTMLDivElement) => void
 }
 
 export const Card: Component<CardProps> = props => (
   <div
-    ref={el => {
-      if (typeof props.ref === 'function') props.ref(el)
-      else if (props.ref) (props as unknown as { ref: HTMLDivElement }).ref = el
-    }}
+    ref={props.ref}
     class={`rounded-card glass-card ${props.hover ? 'hover:bg-card-hover hover:border-glass-border-hover hover:shadow-glass-hover' : ''} transition-[background-color,border-color,box-shadow] duration-200 ${props.class ?? ''}`}
     onClick={props.onClick}
   >
