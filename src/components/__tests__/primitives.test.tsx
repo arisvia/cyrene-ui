@@ -483,3 +483,208 @@ describe('Modal, Alert, Empty, InfoTip, FileUpload & TabTransition', () => {
     expect(combo.getAttribute('aria-expanded')).toBe('true')
   })
 })
+
+describe('Phase 2 FormField context & input/selection enhancements', () => {
+  it('auto-links FormField id, describedBy and invalid across Input, Textarea, NumberInput, Select, TagInput, Slider, Switch and Checkbox', () => {
+    const { container } = render(() => (
+      <div class="space-y-4">
+        <FormField label="Username" error="Too short">
+          <Input value="ab" onInput={() => {}} maxLength={4} autoComplete="username" />
+        </FormField>
+        <FormField label="Bio" hint="Max 10 chars">
+          <Textarea value="0123456789" maxLength={10} showCount resize="none" onInput={() => {}} />
+        </FormField>
+        <FormField label="Port" error="Out of range">
+          <NumberInput value={80} onChange={() => {}} />
+        </FormField>
+        <FormField label="Role" error="Required role">
+          <Select value="" onChange={() => {}} options={[{ value: 'admin', label: 'Admin' }]} />
+        </FormField>
+        <FormField label="Tags" hint="Comma separated">
+          <TagInput values={['a']} onChange={() => {}} />
+        </FormField>
+        <FormField label="Volume" hint="0-100">
+          <Slider value={40} onChange={() => {}} />
+        </FormField>
+        <FormField label="Enabled" hint="Toggle service">
+          <Switch checked={false} onChange={() => {}} />
+        </FormField>
+        <FormField label="Agree" error="Must agree">
+          <Checkbox checked={false} onChange={() => {}} />
+        </FormField>
+      </div>
+    ))
+
+    const labels = Array.from(container.querySelectorAll('label[for]')) as HTMLLabelElement[]
+    // Username -> Input
+    const usernameInput = document.getElementById(labels[0].htmlFor) as HTMLInputElement
+    expect(usernameInput.tagName).toBe('INPUT')
+    expect(usernameInput.getAttribute('aria-invalid')).toBe('true')
+    expect(usernameInput.getAttribute('autocomplete')).toBe('username')
+    const errId0 = usernameInput.getAttribute('aria-describedby')!
+    expect(document.getElementById(errId0)?.textContent).toBe('Too short')
+
+    // Bio -> Textarea with resize-none & text-danger count at maxLength
+    const bioTextarea = document.getElementById(labels[1].htmlFor) as HTMLTextAreaElement
+    expect(bioTextarea.tagName).toBe('TEXTAREA')
+    expect(bioTextarea.className).toContain('resize-none')
+    expect(bioTextarea.getAttribute('aria-invalid')).toBeNull()
+    expect(document.getElementById(bioTextarea.getAttribute('aria-describedby')!)?.textContent).toBe('Max 10 chars')
+    expect(bioTextarea.parentElement?.querySelector('.text-danger')?.textContent).toContain('10 / 10')
+
+    // Port -> NumberInput
+    const portInput = document.getElementById(labels[2].htmlFor) as HTMLInputElement
+    expect(portInput.type).toBe('number')
+    expect(portInput.getAttribute('aria-invalid')).toBe('true')
+    expect(portInput.getAttribute('aria-describedby')).toBeTruthy()
+
+    // Role -> Select combobox
+    const roleBtn = document.getElementById(labels[3].htmlFor)!
+    expect(roleBtn.getAttribute('role')).toBe('combobox')
+    expect(roleBtn.getAttribute('aria-invalid')).toBe('true')
+    expect(roleBtn.getAttribute('aria-describedby')).toBeTruthy()
+
+    // Tags -> TagInput
+    const tagInput = document.getElementById(labels[4].htmlFor) as HTMLInputElement
+    expect(document.getElementById(tagInput.getAttribute('aria-describedby')!)?.textContent).toBe('Comma separated')
+
+    // Volume -> Slider
+    const slider = document.getElementById(labels[5].htmlFor) as HTMLInputElement
+    expect(slider.type).toBe('range')
+    expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toBe('0-100')
+
+    // Enabled -> Switch
+    const sw = document.getElementById(labels[6].htmlFor)!
+    expect(sw.getAttribute('role')).toBe('switch')
+    expect(document.getElementById(sw.getAttribute('aria-describedby')!)?.textContent).toBe('Toggle service')
+
+    // Agree -> Checkbox
+    const cb = document.getElementById(labels[7].htmlFor) as HTMLInputElement
+    expect(cb.type).toBe('checkbox')
+    expect(cb.getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('supports Input onChange/ref, Select searchable/clearable/disabled/Home/End, Switch label, Segmented disabled/Home/End & TagInput paste split', async () => {
+    let inputEl: HTMLInputElement | undefined
+    const onInputChange = vi.fn()
+    const [sel, setSel] = createSignal('b')
+    const [seg, setSeg] = createSignal('s1')
+    const [sw, setSw] = createSignal(false)
+    const [tags, setTags] = createSignal<string[]>([])
+    const [noSplitTags, setNoSplitTags] = createSignal<string[]>([])
+
+    const { getByRole, getByText, container } = render(() => (
+      <div>
+        <Input
+          ref={el => { inputEl = el }}
+          value=""
+          ariaLabel="CommitField"
+          enterKeyHint="search"
+          onChange={onInputChange}
+        />
+        <Select
+          value={sel()}
+          onChange={setSel}
+          placeholder="请选择..."
+          searchable
+          clearable
+          ariaLabel="EnhancedSelect"
+          options={[
+            { value: 'a', label: 'Alpha', disabled: true },
+            { value: 'b', label: 'Beta' },
+            { value: 'c', label: 'Gamma' },
+            { value: 'd', label: 'Delta', disabled: true },
+          ]}
+        />
+        <Segmented
+          value={seg()}
+          onChange={setSeg}
+          options={[
+            { value: 's0', label: 'Zero', disabled: true },
+            { value: 's1', label: 'One' },
+            { value: 's2', label: 'Two' },
+            { value: 's3', label: 'Three', disabled: true },
+          ]}
+        />
+        <Switch checked={sw()} onChange={setSw} label="Enable feature" class="ml-2" />
+        <TagInput values={tags()} onChange={setTags} ariaLabel="PasteTags" />
+        <TagInput values={noSplitTags()} onChange={setNoSplitTags} splitOnPaste={false} ariaLabel="NoSplitTags" />
+      </div>
+    ))
+
+    // Input ref, enterkeyhint & onChange
+    expect(inputEl).toBeInstanceOf(HTMLInputElement)
+    expect(inputEl?.getAttribute('enterkeyhint')).toBe('search')
+    fireEvent.change(inputEl!, { target: { value: 'committed' } })
+    expect(onInputChange).toHaveBeenCalledWith('committed')
+
+    // Select clearable clears without opening menu
+    const combo = getByRole('combobox', { name: 'EnhancedSelect' })
+    const clearSelectBtn = getByRole('button', { name: '清除' })
+    fireEvent.click(clearSelectBtn)
+    expect(sel()).toBe('')
+    expect(combo.textContent).toContain('请选择...')
+    expect(combo.getAttribute('aria-expanded')).toBe('false')
+
+    // Select searchable even with 4 options, disabled skip + Home/End
+    combo.focus()
+    fireEvent.click(combo)
+    await Promise.resolve()
+    const body = within(document.body)
+    const searchInput = body.getByPlaceholderText('搜索选项...') as HTMLInputElement
+    expect(searchInput).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'End' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    // Last enabled is 'c' because 'd' is disabled
+    expect(sel()).toBe('c')
+
+    combo.focus()
+    fireEvent.click(combo)
+    await Promise.resolve()
+    fireEvent.keyDown(window, { key: 'Home' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    // First enabled is 'b' because 'a' is disabled
+    expect(sel()).toBe('b')
+
+    // Clicking disabled option does nothing
+    fireEvent.click(combo)
+    await Promise.resolve()
+    fireEvent.click(body.getByRole('option', { name: 'Alpha' }))
+    expect(sel()).toBe('b')
+    expect(combo.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    // Segmented disabled & Home/End
+    const segTabs = Array.from(container.querySelectorAll('[role="tab"]')) as HTMLButtonElement[]
+    expect(segTabs[0].disabled).toBe(true)
+    fireEvent.click(segTabs[0])
+    expect(seg()).toBe('s1')
+    segTabs[1].focus()
+    fireEvent.keyDown(segTabs[1], { key: 'End' })
+    expect(seg()).toBe('s2')
+    fireEvent.keyDown(segTabs[2], { key: 'Home' })
+    expect(seg()).toBe('s1')
+
+    // Switch label & custom class
+    const switchBtn = getByRole('switch')
+    expect(switchBtn.parentElement?.className).toContain('ml-2')
+    fireEvent.click(getByText('Enable feature'))
+    expect(sw()).toBe(true)
+
+    // TagInput container click focus + paste split
+    const tagInput = container.querySelector('input[aria-label="PasteTags"]') as HTMLInputElement
+    const focusSpy = vi.spyOn(tagInput, 'focus')
+    fireEvent.click(tagInput.parentElement!)
+    expect(focusSpy).toHaveBeenCalled()
+    fireEvent.paste(tagInput, {
+      clipboardData: { getData: () => 'foo, bar\nbaz' },
+    })
+    expect(tags()).toEqual(['foo', 'bar', 'baz'])
+
+    const noSplitInput = container.querySelector('input[aria-label="NoSplitTags"]') as HTMLInputElement
+    fireEvent.paste(noSplitInput, {
+      clipboardData: { getData: () => 'foo,bar' },
+    })
+    expect(noSplitTags()).toEqual([])
+  })
+})

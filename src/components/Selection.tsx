@@ -14,6 +14,7 @@ import {
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { isComposingEvent } from '../lib/dom'
+import { useFormField } from '../lib/formContext'
 import { pushEscapeHandler } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconCheck, IconChevronDown, IconClose, IconMinus } from '../icons'
@@ -25,6 +26,26 @@ export interface SelectOption {
   description?: string
   badge?: string
   group?: string
+  disabled?: boolean
+}
+
+function findNextEnabledIndex(items: ReadonlyArray<{ disabled?: boolean }>, current: number, delta: 1 | -1): number {
+  const len = items.length
+  if (len === 0) return -1
+  const start = current >= 0 && current < len ? current : (delta > 0 ? -1 : 0)
+  for (let step = 1; step <= len; step++) {
+    const idx = (start + delta * step + len) % len
+    if (!items[idx]?.disabled) return idx
+  }
+  return -1
+}
+
+function findEdgeEnabledIndex(items: ReadonlyArray<{ disabled?: boolean }>, edge: 'first' | 'last'): number {
+  if (edge === 'first') return items.findIndex(item => !item.disabled)
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!items[i]?.disabled) return i
+  }
+  return -1
 }
 
 function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Record<string, string> {
@@ -54,13 +75,17 @@ function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Recor
 }
 
 export interface SelectProps {
+  id?: string
   value?: string
   options: (SelectOption | { value: string; label: string })[]
   onChange?: (v: string) => void
   size?: ControlSize
   class?: string
   ariaLabel?: string
+  ariaDescribedBy?: string
   placeholder?: string
+  searchable?: boolean
+  clearable?: boolean
   disabled?: boolean
   invalid?: boolean
   align?: 'left' | 'right'
@@ -68,6 +93,7 @@ export interface SelectProps {
 
 export const Select: Component<SelectProps> = props => {
   const { messages } = useUILocale()
+  const field = useFormField()
   const [open, setOpen] = createSignal(false)
   const [search, setSearch] = createSignal('')
   const [activeIndex, setActiveIndex] = createSignal(0)
@@ -77,6 +103,10 @@ export const Select: Component<SelectProps> = props => {
   let triggerRef: HTMLButtonElement | undefined
   let popoverRef: HTMLDivElement | undefined
   let searchInputRef: HTMLInputElement | undefined
+
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
 
   const selectedOption = () => (props.options as SelectOption[]).find(o => o.value === (props.value ?? ''))
   const isSelected = () => !!selectedOption()
@@ -111,9 +141,9 @@ export const Select: Component<SelectProps> = props => {
       return
     }
     const opts = untrack(filteredOptions)
-    const currentIdx = opts.findIndex(o => o.value === (props.value ?? ''))
+    const currentIdx = opts.findIndex(o => !o.disabled && o.value === (props.value ?? ''))
     setDisplayLimit(currentIdx >= INITIAL_LIMIT ? currentIdx + 10 : INITIAL_LIMIT)
-    setActiveIndex(currentIdx >= 0 ? currentIdx : 0)
+    setActiveIndex(currentIdx >= 0 ? currentIdx : findEdgeEnabledIndex(opts, 'first'))
   }))
 
   createEffect(() => {
@@ -145,7 +175,7 @@ export const Select: Component<SelectProps> = props => {
   }
 
   function commitOption(opt: SelectOption | undefined) {
-    if (!opt || props.disabled) return
+    if (!opt || opt.disabled || props.disabled) return
     props.onChange?.(opt.value)
     closeAndFocus()
   }
@@ -203,12 +233,20 @@ export const Select: Component<SelectProps> = props => {
         closeAndFocus()
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
-        if (opts.length === 0) return
-        setActiveIndex(idx => (idx < opts.length - 1 ? idx + 1 : 0))
+        const next = findNextEnabledIndex(opts, activeIndex(), 1)
+        if (next >= 0) setActiveIndex(next)
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        if (opts.length === 0) return
-        setActiveIndex(idx => (idx > 0 ? idx - 1 : opts.length - 1))
+        const prev = findNextEnabledIndex(opts, activeIndex(), -1)
+        if (prev >= 0) setActiveIndex(prev)
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        const first = findEdgeEnabledIndex(opts, 'first')
+        if (first >= 0) setActiveIndex(first)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        const last = findEdgeEnabledIndex(opts, 'last')
+        if (last >= 0) setActiveIndex(last)
       } else if (e.key === 'Enter' || (e.key === ' ' && e.target !== searchInputRef)) {
         if (e.target instanceof HTMLElement && e.target.closest('[role="option"]')) return
         e.preventDefault()
@@ -249,29 +287,37 @@ export const Select: Component<SelectProps> = props => {
   const activeDescendantId = () => {
     const opts = visibleOptions()
     const idx = activeIndex()
-    return open() && opts[idx] ? `${listboxId}-opt-${idx}` : undefined
+    return open() && opts[idx] && !opts[idx].disabled ? `${listboxId}-opt-${idx}` : undefined
   }
 
   return (
     <div ref={rootRef} class={`ui-select ${props.class ?? ''}`}>
-      <button
-        ref={triggerRef}
-        type="button"
-        role="combobox"
-        aria-expanded={open()}
-        aria-haspopup="listbox"
-        aria-controls={open() ? listboxId : undefined}
-        aria-activedescendant={activeDescendantId()}
-        aria-invalid={props.invalid || undefined}
-        aria-label={props.ariaLabel || displayLabel()}
-        title={selectedOption()?.description || displayLabel()}
-        disabled={props.disabled}
+      <div
         onClick={toggleOpen}
-        class={`ui-field w-full min-w-0 flex items-center justify-between ${triggerSizes[props.size ?? 'md']} rounded-control hover:border-glass-border-hover ${
-          open() ? 'ring-2 ring-accent/30' : ''
-        } ${props.invalid ? 'border-danger!' : ''} disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+        class={`ui-field w-full min-w-0 flex items-center justify-between ${triggerSizes[props.size ?? 'md']} rounded-control hover:border-glass-border-hover has-[:focus-visible]:border-accent has-[:focus-visible]:shadow-[0_0_0_3px_var(--ring-soft)] ${
+          open() ? 'ring-2 ring-accent/30 border-accent' : ''
+        } ${effectiveInvalid() ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
       >
-        <div class="flex items-center gap-1.5 min-w-0 flex-1 truncate text-left">
+        <button
+          ref={triggerRef}
+          id={effectiveId()}
+          type="button"
+          role="combobox"
+          aria-expanded={open()}
+          aria-haspopup="listbox"
+          aria-controls={open() ? listboxId : undefined}
+          aria-activedescendant={activeDescendantId()}
+          aria-invalid={effectiveInvalid() || undefined}
+          aria-describedby={effectiveDescribedBy()}
+          aria-label={props.ariaLabel || displayLabel()}
+          title={selectedOption()?.description || displayLabel()}
+          disabled={props.disabled}
+          onClick={e => {
+            e.stopPropagation()
+            toggleOpen()
+          }}
+          class="flex-1 min-w-0 flex items-center gap-1.5 text-left bg-transparent border-none p-0 outline-none cursor-pointer disabled:cursor-not-allowed"
+        >
           <Show when={selectedOption()?.badge}>
             <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/50">
               {selectedOption()!.badge}
@@ -280,15 +326,31 @@ export const Select: Component<SelectProps> = props => {
           <span class={`truncate ${isSelected() ? 'text-text font-medium' : 'text-faint'}`}>
             {displayLabel()}
           </span>
-        </div>
-        <div class="flex items-center justify-center shrink-0 text-faint ml-1">
+        </button>
+        <div class="flex items-center gap-1 shrink-0 text-faint ml-1">
+          <Show when={props.clearable && isSelected() && !props.disabled}>
+            <button
+              type="button"
+              aria-label={messages().clear}
+              title={messages().clear}
+              onClick={e => {
+                e.stopPropagation()
+                props.onChange?.('')
+                closeMenu()
+                triggerRef?.focus()
+              }}
+              class="p-0.5 rounded text-faint hover:text-foreground hover:bg-hover transition-colors cursor-pointer"
+            >
+              <IconClose size={13} />
+            </button>
+          </Show>
           <IconChevronDown
-            class={`${chevronSizes[props.size ?? 'md']} transition-transform duration-200 ${
+            class={`${chevronSizes[props.size ?? 'md']} transition-transform duration-200 pointer-events-none ${
               open() ? 'rotate-180 text-accent' : ''
             }`}
           />
         </div>
-      </button>
+      </div>
 
       <Show when={open()}>
         <Portal>
@@ -297,7 +359,7 @@ export const Select: Component<SelectProps> = props => {
             style={popoverStyle()}
             class="rounded-control glass-float p-1.5 flex flex-col gap-1 overflow-hidden animate-fade-in"
           >
-            <Show when={props.options.length > 8}>
+            <Show when={props.searchable ?? props.options.length > 8}>
               <div class="shrink-0 px-1 pt-0.5 pb-1 border-b border-subtle/60">
                 <input
                   ref={searchInputRef}
@@ -322,6 +384,7 @@ export const Select: Component<SelectProps> = props => {
                 {(o, idx) => {
                   const selected = () => (props.value ?? '') === o.value
                   const highlighted = () => activeIndex() === idx()
+                  const isOptDisabled = () => Boolean(props.disabled || o.disabled)
                   const showGroup = () => {
                     if (!o.group) return false
                     const prev = visibleOptions()[idx() - 1]
@@ -339,12 +402,13 @@ export const Select: Component<SelectProps> = props => {
                         type="button"
                         role="option"
                         aria-selected={selected()}
-                        disabled={props.disabled}
-                        onMouseEnter={() => setActiveIndex(idx())}
-                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 ${optionSizes[props.size ?? 'md']} rounded-lg text-left font-medium cursor-pointer ${
+                        aria-disabled={isOptDisabled() || undefined}
+                        disabled={isOptDisabled()}
+                        onMouseEnter={() => { if (!isOptDisabled()) setActiveIndex(idx()) }}
+                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 ${optionSizes[props.size ?? 'md']} rounded-lg text-left font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           selected()
                             ? 'bg-accent/15 text-accent'
-                            : highlighted()
+                            : highlighted() && !isOptDisabled()
                               ? 'bg-hover text-text'
                               : 'text-text hover:bg-hover hover:text-text'
                         }`}
@@ -388,20 +452,30 @@ export const Select: Component<SelectProps> = props => {
 }
 
 export interface SwitchProps {
-  ariaLabel: string
+  id?: string
+  ariaLabel?: string
+  ariaDescribedBy?: string
+  label?: JSX.Element
   checked?: boolean
   disabled?: boolean
   size?: 'sm' | 'md'
   onChange?: (v: boolean) => void
+  class?: string
 }
 
 export const Switch: Component<SwitchProps> = props => {
+  const field = useFormField()
   const isSm = () => props.size === 'sm'
-  return (
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
+
+  const control = (
     <button
+      id={effectiveId()}
       type="button"
       role="switch"
       aria-label={props.ariaLabel}
+      aria-describedby={effectiveDescribedBy()}
       aria-checked={props.checked ?? false}
       disabled={props.disabled}
       onClick={e => {
@@ -412,7 +486,7 @@ export const Switch: Component<SwitchProps> = props => {
         isSm() ? 'w-7 h-4' : 'w-9 h-5'
       } ${
         props.checked ? 'bg-accent' : 'bg-control-border'
-      }`}
+      } ${props.label ? '' : (props.class ?? '')}`}
     >
       <span
         class={`pointer-events-none block rounded-full bg-switch-thumb shadow-sm transition-transform duration-200 ${
@@ -423,20 +497,37 @@ export const Switch: Component<SwitchProps> = props => {
       />
     </button>
   )
+
+  return (
+    <Show when={props.label} fallback={control}>
+      <label
+        class={`inline-flex items-center gap-2 select-none ${
+          props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+        } ${props.class ?? ''}`}
+      >
+        {control}
+        <span class="text-xs font-medium text-foreground">{props.label}</span>
+      </label>
+    </Show>
+  )
 }
 
 export interface CheckboxProps {
+  id?: string
   checked?: boolean
   indeterminate?: boolean
   disabled?: boolean
+  invalid?: boolean
   onChange?: (checked: boolean) => void
   label?: JSX.Element
   description?: JSX.Element
+  ariaDescribedBy?: string
   class?: string
   children?: JSX.Element
 }
 
 export const Checkbox: Component<CheckboxProps> = props => {
+  const field = useFormField()
   let inputRef: HTMLInputElement | undefined
   createEffect(() => {
     if (inputRef) {
@@ -444,6 +535,9 @@ export const Checkbox: Component<CheckboxProps> = props => {
     }
   })
 
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
   const hasMultiline = () => Boolean(props.description)
   const activeVisual = () => Boolean(props.checked || props.indeterminate)
 
@@ -458,10 +552,13 @@ export const Checkbox: Component<CheckboxProps> = props => {
       <div class={`relative flex items-center justify-center shrink-0 ${hasMultiline() ? 'mt-0.5' : ''}`}>
         <input
           ref={inputRef}
+          id={effectiveId()}
           type="checkbox"
           class="sr-only peer"
           checked={props.checked ?? false}
           disabled={props.disabled}
+          aria-invalid={effectiveInvalid() || undefined}
+          aria-describedby={effectiveDescribedBy()}
           onChange={e => props.onChange?.(e.currentTarget.checked)}
         />
         <div
@@ -511,6 +608,7 @@ export interface SegmentedProps<T extends string = string> {
   options: Array<SegmentedOption<T>>
   size?: ControlSize
   block?: boolean
+  disabled?: boolean
   ariaLabel?: string
   class?: string
 }
@@ -572,15 +670,14 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     })
   })
 
-  function moveSelection(currentIdx: number, delta: number) {
+  function selectByTarget(currentIdx: number, target: 'prev' | 'next' | 'first' | 'last') {
+    if (props.disabled) return
     const list = options()
-    const enabled = list
-      .map((opt, idx) => (!opt.disabled ? idx : -1))
-      .filter(i => i >= 0)
-    if (enabled.length === 0) return
-    const pos = enabled.indexOf(currentIdx)
-    const nextIdx = enabled[(pos + delta + enabled.length) % enabled.length]
-    const nextOpt = list[nextIdx]
+    let nextIdx = -1
+    if (target === 'first') nextIdx = findEdgeEnabledIndex(list, 'first')
+    else if (target === 'last') nextIdx = findEdgeEnabledIndex(list, 'last')
+    else nextIdx = findNextEnabledIndex(list, currentIdx, target === 'next' ? 1 : -1)
+    const nextOpt = nextIdx >= 0 ? list[nextIdx] : undefined
     if (nextOpt && nextOpt.value !== props.value) {
       props.onChange(nextOpt.value)
       const nextBtn = btnMap.get(nextOpt.value)
@@ -599,9 +696,12 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     <div
       role="tablist"
       aria-label={props.ariaLabel}
+      aria-disabled={props.disabled || undefined}
       class={`${
         props.block ? 'flex w-full' : 'inline-flex shrink-0 max-w-full'
-      } overflow-x-auto no-scrollbar rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}
+      } overflow-x-auto no-scrollbar rounded-xl bg-surface-inset border border-subtle select-none ${
+        props.disabled ? 'opacity-60' : ''
+      } ${props.class ?? ''}`}
     >
       <div
         ref={trackRef}
@@ -623,6 +723,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
               if (btnEl) ro?.unobserve(btnEl)
             })
             const isActive = () => props.value === opt.value
+            const isDisabled = () => Boolean(props.disabled || opt.disabled)
             return (
               <button
                 ref={el => {
@@ -633,19 +734,25 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
                 type="button"
                 role="tab"
                 aria-selected={isActive()}
-                disabled={opt.disabled}
+                disabled={isDisabled()}
                 onClick={e => {
-                  if (!opt.disabled && props.value !== opt.value) {
+                  if (!isDisabled() && props.value !== opt.value) {
                     props.onChange(opt.value, e)
                   }
                 }}
                 onKeyDown={e => {
                   if (e.key === 'ArrowRight') {
                     e.preventDefault()
-                    moveSelection(idx(), 1)
+                    selectByTarget(idx(), 'next')
                   } else if (e.key === 'ArrowLeft') {
                     e.preventDefault()
-                    moveSelection(idx(), -1)
+                    selectByTarget(idx(), 'prev')
+                  } else if (e.key === 'Home') {
+                    e.preventDefault()
+                    selectByTarget(idx(), 'first')
+                  } else if (e.key === 'End') {
+                    e.preventDefault()
+                    selectByTarget(idx(), 'last')
                   }
                 }}
                 class={`relative z-10 ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -670,6 +777,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
 }
 
 export interface SliderProps {
+  id?: string
   value: number
   min?: number
   max?: number
@@ -679,12 +787,16 @@ export interface SliderProps {
   hint?: string
   valueDisplay?: string | number
   unit?: string
+  ariaDescribedBy?: string
   onChange?: (val: number) => void
   onInput?: (val: number) => void
   class?: string
 }
 
 export const Slider: Component<SliderProps> = props => {
+  const field = useFormField()
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
   const min = () => props.min ?? 0
   const max = () => props.max ?? 100
   const step = () => props.step ?? 1
@@ -722,8 +834,10 @@ export const Slider: Component<SliderProps> = props => {
           />
         </div>
         <input
+          id={effectiveId()}
           type="range"
           aria-label={props.label}
+          aria-describedby={effectiveDescribedBy()}
           min={min()}
           max={max()}
           step={step()}
@@ -835,40 +949,55 @@ export function RadioGroup<T extends string = string>(props: RadioGroupProps<T>)
 }
 
 export interface TagInputProps {
+  id?: string
   values: string[]
   onChange: (next: string[]) => void
   placeholder?: string
   suggestions?: Array<{ value: string; label?: string }>
   caseInsensitiveDedup?: boolean
+  splitOnPaste?: boolean
   maxTags?: number
   disabled?: boolean
   invalid?: boolean
   ariaLabel?: string
+  ariaDescribedBy?: string
   class?: string
 }
 
 export const TagInput: Component<TagInputProps> = props => {
   const { messages } = useUILocale()
+  const field = useFormField()
   const [draft, setDraft] = createSignal('')
+  let inputRef: HTMLInputElement | undefined
+
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
 
   const normalize = (v: string) => (props.caseInsensitiveDedup === false ? v.trim() : v.trim().toLowerCase())
 
-  const hasTag = (candidate: string) => {
+  const hasTag = (candidate: string, list: string[] = props.values) => {
     const key = normalize(candidate)
-    return props.values.some(item => normalize(item) === key)
+    return list.some(item => normalize(item) === key)
+  }
+
+  function addTags(rawItems: string[]) {
+    if (props.disabled) return
+    const next = [...props.values]
+    for (const raw of rawItems) {
+      if (props.maxTags !== undefined && next.length >= props.maxTags) break
+      const trimmed = raw.trim()
+      if (!trimmed || hasTag(trimmed, next)) continue
+      next.push(trimmed)
+    }
+    if (next.length !== props.values.length) {
+      props.onChange(next)
+    }
+    setDraft('')
   }
 
   function addTag(raw: string) {
-    if (props.disabled) return
-    const trimmed = raw.trim()
-    if (!trimmed) return
-    if (props.maxTags !== undefined && props.values.length >= props.maxTags) return
-    if (hasTag(trimmed)) {
-      setDraft('')
-      return
-    }
-    props.onChange([...props.values, trimmed])
-    setDraft('')
+    addTags([raw])
   }
 
   function removeTag(index: number) {
@@ -883,10 +1012,11 @@ export const TagInput: Component<TagInputProps> = props => {
   return (
     <div class={`space-y-2 ${props.class ?? ''}`}>
       <div
+        onClick={() => { if (!props.disabled) inputRef?.focus() }}
         class={`ui-field rounded-control px-2.5 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--ring-soft)] ${
-          props.invalid ? 'border-danger!' : ''
+          effectiveInvalid() ? 'border-danger!' : ''
         } ${
-          props.disabled ? 'opacity-50 cursor-not-allowed' : ''
+          props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-text'
         }`}
       >
         <For each={props.values}>
@@ -897,7 +1027,10 @@ export const TagInput: Component<TagInputProps> = props => {
                 <button
                   type="button"
                   aria-label={`${messages().clear} ${tag}`}
-                  onClick={() => removeTag(idx())}
+                  onClick={e => {
+                    e.stopPropagation()
+                    removeTag(idx())
+                  }}
                   class="text-faint hover:text-danger transition-colors cursor-pointer"
                 >
                   <IconClose size={11} />
@@ -907,13 +1040,24 @@ export const TagInput: Component<TagInputProps> = props => {
           )}
         </For>
         <input
+          ref={inputRef}
+          id={effectiveId()}
           type="text"
           value={draft()}
           disabled={props.disabled || (props.maxTags !== undefined && props.values.length >= props.maxTags)}
-          aria-invalid={props.invalid || undefined}
+          aria-invalid={effectiveInvalid() || undefined}
+          aria-describedby={effectiveDescribedBy()}
           placeholder={props.placeholder ?? messages().addTagPlaceholder}
           aria-label={props.ariaLabel ?? props.placeholder ?? messages().addTagPlaceholder}
           onInput={e => setDraft(e.currentTarget.value)}
+          onPaste={e => {
+            if (props.splitOnPaste === false) return
+            const text = e.clipboardData?.getData('text') ?? ''
+            if (/[,\r\n]/.test(text)) {
+              e.preventDefault()
+              addTags(text.split(/[,\r\n]+/))
+            }
+          }}
           onKeyDown={e => {
             if (isComposingEvent(e)) return
             if (e.key === 'Enter' || e.key === ',') {
@@ -946,6 +1090,7 @@ export const TagInput: Component<TagInputProps> = props => {
 }
 
 export interface MultiSelectProps {
+  id?: string
   values: string[]
   onChange: (next: string[]) => void
   options: (SelectOption | { value: string; label: string })[]
@@ -958,11 +1103,13 @@ export interface MultiSelectProps {
   clearable?: boolean
   align?: 'left' | 'right'
   ariaLabel?: string
+  ariaDescribedBy?: string
   class?: string
 }
 
 export const MultiSelect: Component<MultiSelectProps> = props => {
   const { messages } = useUILocale()
+  const field = useFormField()
   const [open, setOpen] = createSignal(false)
   const [search, setSearch] = createSignal('')
   const [activeIndex, setActiveIndex] = createSignal(0)
@@ -972,6 +1119,10 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
   let triggerRef: HTMLButtonElement | undefined
   let popoverRef: HTMLDivElement | undefined
   let searchInputRef: HTMLInputElement | undefined
+
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
 
   const allOptions = () => props.options as SelectOption[]
 
@@ -1012,6 +1163,8 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
 
   function toggleValue(val: string) {
     if (props.disabled) return
+    const opt = allOptions().find(o => o.value === val)
+    if (opt?.disabled) return
     if (props.values.includes(val)) {
       props.onChange(props.values.filter(v => v !== val))
     } else {
@@ -1023,7 +1176,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
     if (props.disabled) return
     if (!open()) {
       updatePosition()
-      setActiveIndex(0)
+      setActiveIndex(findEdgeEnabledIndex(filteredOptions(), 'first'))
       setOpen(true)
       queueMicrotask(() => {
         if (open()) (searchInputRef ?? triggerRef)?.focus()
@@ -1057,13 +1210,23 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
       if (!open() || isComposingEvent(e)) return
       if (props.disabled || (!rootRef?.contains(document.activeElement) && !popoverRef?.contains(document.activeElement))) return
       const opts = filteredOptions()
-      if (e.key === 'ArrowDown' && opts.length > 0) {
+      if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setActiveIndex(idx => (idx < opts.length - 1 ? idx + 1 : 0))
-      } else if (e.key === 'ArrowUp' && opts.length > 0) {
+        const next = findNextEnabledIndex(opts, activeIndex(), 1)
+        if (next >= 0) setActiveIndex(next)
+      } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setActiveIndex(idx => (idx > 0 ? idx - 1 : opts.length - 1))
-      } else if (e.key === 'Enter' && opts[activeIndex()]) {
+        const prev = findNextEnabledIndex(opts, activeIndex(), -1)
+        if (prev >= 0) setActiveIndex(prev)
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        const first = findEdgeEnabledIndex(opts, 'first')
+        if (first >= 0) setActiveIndex(first)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        const last = findEdgeEnabledIndex(opts, 'last')
+        if (last >= 0) setActiveIndex(last)
+      } else if (e.key === 'Enter' && opts[activeIndex()] && !opts[activeIndex()].disabled) {
         if (e.target instanceof HTMLElement && e.target.closest('[role="option"]')) return
         e.preventDefault()
         toggleValue(opts[activeIndex()].value)
@@ -1095,7 +1258,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
   const activeDescendantId = () => {
     const opts = filteredOptions()
     const idx = activeIndex()
-    return open() && opts[idx] ? `${listboxId}-opt-${idx}` : undefined
+    return open() && opts[idx] && !opts[idx].disabled ? `${listboxId}-opt-${idx}` : undefined
   }
 
   return (
@@ -1104,7 +1267,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         onClick={toggleOpen}
         class={`ui-field w-full min-w-0 flex items-center justify-between gap-1.5 ${sizeClass()} rounded-control hover:border-glass-border-hover has-[:focus-visible]:border-accent has-[:focus-visible]:shadow-[0_0_0_3px_var(--ring-soft)] ${
           open() ? 'ring-2 ring-accent/30 border-accent' : ''
-        } ${props.invalid ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        } ${effectiveInvalid() ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
       >
         <div class="flex-1 min-w-0 flex items-center flex-wrap gap-1">
           <Show
@@ -1112,13 +1275,15 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
             fallback={
               <button
                 ref={triggerRef}
+                id={effectiveId()}
                 type="button"
                 role="combobox"
                 aria-expanded={open()}
                 aria-haspopup="listbox"
                 aria-controls={open() ? listboxId : undefined}
                 aria-activedescendant={activeDescendantId()}
-                aria-invalid={props.invalid || undefined}
+                aria-invalid={effectiveInvalid() || undefined}
+                aria-describedby={effectiveDescribedBy()}
                 aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
                 disabled={props.disabled}
                 onClick={e => {
@@ -1158,13 +1323,15 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
             </Show>
             <button
               ref={triggerRef}
+              id={effectiveId()}
               type="button"
               role="combobox"
               aria-expanded={open()}
               aria-haspopup="listbox"
               aria-controls={open() ? listboxId : undefined}
               aria-activedescendant={activeDescendantId()}
-              aria-invalid={props.invalid || undefined}
+              aria-invalid={effectiveInvalid() || undefined}
+              aria-describedby={effectiveDescribedBy()}
               aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
               disabled={props.disabled}
               onClick={e => {
@@ -1251,12 +1418,14 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                         type="button"
                         role="option"
                         aria-selected={selected()}
-                        onMouseEnter={() => setActiveIndex(idx())}
+                        aria-disabled={o.disabled || undefined}
+                        disabled={o.disabled}
+                        onMouseEnter={() => { if (!o.disabled) setActiveIndex(idx()) }}
                         onClick={() => toggleValue(o.value)}
-                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-lg text-left text-xs font-medium cursor-pointer ${
+                        class={`ui-control border border-transparent w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-lg text-left text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           selected()
                             ? 'bg-accent/12 text-foreground'
-                            : highlighted()
+                            : highlighted() && !o.disabled
                               ? 'bg-hover text-text'
                               : 'text-text hover:bg-hover'
                         }`}

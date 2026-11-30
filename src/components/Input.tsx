@@ -1,5 +1,6 @@
-import { type Component, type JSX, Show, createSignal } from 'solid-js'
+import { type Component, type JSX, Show, createSignal, createUniqueId } from 'solid-js'
 import { isComposingEvent } from '../lib/dom'
+import { FormFieldContext, useFormField } from '../lib/formContext'
 import { useUILocale } from '../locale'
 import { IconClose, IconEye, IconEyeOff, IconMinus, IconPlus } from '../icons'
 import { controlSizes, type ControlSize } from './types'
@@ -17,21 +18,37 @@ export interface InputProps {
   min?: number | string
   max?: number | string
   step?: number | string
+  maxLength?: number
+  pattern?: string
+  autoComplete?: JSX.HTMLAutocomplete
+  spellCheck?: boolean
+  inputMode?: JSX.HTMLAttributes<HTMLInputElement>['inputMode']
+  enterKeyHint?: JSX.InputHTMLAttributes<HTMLInputElement>['enterkeyhint']
+  autoFocus?: boolean
   prefix?: JSX.Element
   suffix?: JSX.Element
   clearable?: boolean
   passwordToggle?: boolean
   onInput?: (v: string) => void
+  onChange?: (v: string) => void
   onKeyDown?: (e: KeyboardEvent) => void
   onBlur?: (e: FocusEvent) => void
   onFocus?: (e: FocusEvent) => void
   class?: string
   ariaLabel?: string
+  ariaDescribedBy?: string
+  ref?: HTMLInputElement | ((el: HTMLInputElement) => void)
 }
 
 export const Input: Component<InputProps> = props => {
   const { messages } = useUILocale()
+  const field = useFormField()
   const [revealed, setRevealed] = createSignal(false)
+  let inputRef: HTMLInputElement | undefined
+
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
 
   const sizes: Record<ControlSize, string> = {
     sm: `${controlSizes.sm} min-h-8 px-2.5`,
@@ -49,67 +66,70 @@ export const Input: Component<InputProps> = props => {
 
   const hasValue = () => props.value !== undefined && props.value !== null && String(props.value).length > 0
 
+  const renderControl = (cls: string) => (
+    <input
+      ref={el => {
+        inputRef = el
+        if (typeof props.ref === 'function') props.ref(el)
+      }}
+      id={effectiveId()}
+      name={props.name}
+      type={effectiveType()}
+      value={props.value ?? ''}
+      placeholder={props.placeholder}
+      disabled={props.disabled}
+      readOnly={props.readOnly}
+      aria-invalid={effectiveInvalid() || undefined}
+      aria-describedby={effectiveDescribedBy()}
+      min={props.min}
+      max={props.max}
+      step={props.step}
+      maxLength={props.maxLength}
+      pattern={props.pattern}
+      autocomplete={props.autoComplete}
+      spellcheck={props.spellCheck}
+      inputMode={props.inputMode}
+      enterkeyhint={props.enterKeyHint}
+      autofocus={props.autoFocus}
+      aria-label={props.ariaLabel}
+      onInput={e => props.onInput?.(e.currentTarget.value)}
+      onChange={e => props.onChange?.(e.currentTarget.value)}
+      onKeyDown={e => props.onKeyDown?.(e)}
+      onBlur={e => props.onBlur?.(e)}
+      onFocus={e => props.onFocus?.(e)}
+      class={cls}
+    />
+  )
+
   return (
     <Show
       when={hasSlots()}
-      fallback={
-        <input
-          id={props.id}
-          name={props.name}
-          type={effectiveType()}
-          value={props.value ?? ''}
-          placeholder={props.placeholder}
-          disabled={props.disabled}
-          readOnly={props.readOnly}
-          aria-invalid={props.invalid || undefined}
-          min={props.min}
-          max={props.max}
-          step={props.step}
-          aria-label={props.ariaLabel}
-          onInput={e => props.onInput?.(e.currentTarget.value)}
-          onKeyDown={props.onKeyDown}
-          onBlur={props.onBlur}
-          onFocus={props.onFocus}
-          class={`w-full min-w-0 ${sizes[props.size ?? 'md']} ui-field rounded-control ${
-            props.invalid ? 'border-danger! focus-visible:ring-danger/20' : ''
-          } disabled:opacity-50 disabled:cursor-not-allowed ${props.class ?? ''}`}
-        />
-      }
+      fallback={renderControl(
+        `w-full min-w-0 ${sizes[props.size ?? 'md']} ui-field rounded-control ${
+          effectiveInvalid() ? 'border-danger! focus-visible:ring-danger/20' : ''
+        } disabled:opacity-50 disabled:cursor-not-allowed ${props.class ?? ''}`,
+      )}
     >
       <div
         class={`ui-field w-full min-w-0 flex items-center gap-1.5 rounded-control ${
           props.size === 'sm' ? 'h-8 px-2.5 text-xs' : props.size === 'lg' ? 'h-11 px-3.5 text-base' : 'h-9 px-3 text-sm'
         } focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--ring-soft)] ${
-          props.invalid ? 'border-danger!' : ''
+          effectiveInvalid() ? 'border-danger!' : ''
         } ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''} ${props.class ?? ''}`}
       >
         <Show when={props.prefix}>
           <span class="shrink-0 text-faint flex items-center">{props.prefix}</span>
         </Show>
-        <input
-          id={props.id}
-          name={props.name}
-          type={effectiveType()}
-          value={props.value ?? ''}
-          placeholder={props.placeholder}
-          disabled={props.disabled}
-          readOnly={props.readOnly}
-          aria-invalid={props.invalid || undefined}
-          min={props.min}
-          max={props.max}
-          step={props.step}
-          aria-label={props.ariaLabel}
-          onInput={e => props.onInput?.(e.currentTarget.value)}
-          onKeyDown={props.onKeyDown}
-          onBlur={props.onBlur}
-          onFocus={props.onFocus}
-          class="flex-1 min-w-0 bg-transparent text-text outline-none placeholder:text-faint disabled:cursor-not-allowed"
-        />
+        {renderControl('flex-1 min-w-0 bg-transparent text-text outline-none placeholder:text-faint disabled:cursor-not-allowed')}
         <Show when={props.clearable && hasValue() && !props.disabled && !props.readOnly}>
           <button
             type="button"
             aria-label={messages().clear}
-            onClick={() => props.onInput?.('')}
+            onClick={() => {
+              props.onInput?.('')
+              props.onChange?.('')
+              inputRef?.focus()
+            }}
             class="shrink-0 p-0.5 rounded text-faint hover:text-foreground hover:bg-hover transition-colors cursor-pointer"
           >
             <IconClose size={13} />
@@ -146,18 +166,41 @@ export interface TextareaProps {
   invalid?: boolean
   maxLength?: number
   showCount?: boolean
+  autoComplete?: JSX.HTMLAutocomplete
+  spellCheck?: boolean
+  resize?: 'none' | 'vertical' | 'horizontal' | 'both'
   onInput?: (v: string) => void
+  onChange?: (v: string) => void
   onKeyDown?: (e: KeyboardEvent) => void
+  onBlur?: (e: FocusEvent) => void
+  onFocus?: (e: FocusEvent) => void
   class?: string
   ariaLabel?: string
+  ariaDescribedBy?: string
+  ref?: HTMLTextAreaElement | ((el: HTMLTextAreaElement) => void)
 }
 
 export const Textarea: Component<TextareaProps> = props => {
+  const field = useFormField()
   const len = () => String(props.value ?? '').length
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
+
+  const resizeClass = () => {
+    if (props.resize === 'none') return 'resize-none'
+    if (props.resize === 'horizontal') return 'resize-x'
+    if (props.resize === 'both') return 'resize'
+    return 'resize-y'
+  }
+
   return (
     <div class="w-full space-y-1">
       <textarea
-        id={props.id}
+        ref={el => {
+          if (typeof props.ref === 'function') props.ref(el)
+        }}
+        id={effectiveId()}
         name={props.name}
         value={props.value ?? ''}
         placeholder={props.placeholder}
@@ -165,16 +208,26 @@ export const Textarea: Component<TextareaProps> = props => {
         disabled={props.disabled}
         readOnly={props.readOnly}
         maxLength={props.maxLength}
-        aria-invalid={props.invalid || undefined}
+        autocomplete={props.autoComplete}
+        spellcheck={props.spellCheck}
+        aria-invalid={effectiveInvalid() || undefined}
+        aria-describedby={effectiveDescribedBy()}
         aria-label={props.ariaLabel}
         onInput={e => props.onInput?.(e.currentTarget.value)}
-        onKeyDown={props.onKeyDown}
-        class={`w-full px-3 py-2 text-sm ui-field rounded-control ${
-          props.invalid ? 'border-danger!' : ''
+        onChange={e => props.onChange?.(e.currentTarget.value)}
+        onKeyDown={e => props.onKeyDown?.(e)}
+        onBlur={e => props.onBlur?.(e)}
+        onFocus={e => props.onFocus?.(e)}
+        class={`w-full px-3 py-2 text-sm ui-field rounded-control ${resizeClass()} ${
+          effectiveInvalid() ? 'border-danger!' : ''
         } disabled:opacity-50 disabled:cursor-not-allowed ${props.class ?? ''}`}
       />
       <Show when={props.showCount}>
-        <div class="flex justify-end text-[11px] font-mono text-faint tabular-nums">
+        <div
+          class={`flex justify-end text-[11px] font-mono tabular-nums ${
+            props.maxLength !== undefined && len() >= props.maxLength ? 'text-danger' : 'text-faint'
+          }`}
+        >
           {props.maxLength ? `${len()} / ${props.maxLength}` : `${len()}`}
         </div>
       </Show>
@@ -192,29 +245,52 @@ export interface FormFieldProps {
   children?: JSX.Element
 }
 
-export const FormField: Component<FormFieldProps> = props => (
-  <div class={`block space-y-1.5 ${props.class ?? ''}`}>
-    <label
-      for={props.for}
-      class="inline-flex items-center gap-1 text-xs font-medium text-muted/90 select-none"
-    >
-      <span>{props.label}</span>
-      <Show when={props.required}>
-        <span class="text-danger" aria-hidden="true">*</span>
+export const FormField: Component<FormFieldProps> = props => {
+  const autoId = createUniqueId()
+  const fieldId = () => props.for ?? autoId
+  const describedBy = () => (props.error || props.hint ? `${fieldId()}-desc` : undefined)
+
+  return (
+    <div class={`block space-y-1.5 ${props.class ?? ''}`}>
+      <label
+        for={fieldId()}
+        class="inline-flex items-center gap-1 text-xs font-medium text-muted/90 select-none"
+      >
+        <span>{props.label}</span>
+        <Show when={props.required}>
+          <span class="text-danger" aria-hidden="true">*</span>
+        </Show>
+      </label>
+      <FormFieldContext.Provider
+        value={{
+          id: fieldId,
+          describedBy,
+          invalid: () => Boolean(props.error),
+        }}
+      >
+        <div>{props.children}</div>
+      </FormFieldContext.Provider>
+      <Show
+        when={props.error}
+        fallback={
+          <Show when={props.hint}>
+            <span id={describedBy()} class="block text-[11px] text-faint leading-relaxed">
+              {props.hint}
+            </span>
+          </Show>
+        }
+      >
+        <span id={describedBy()} role="alert" class="block text-[11px] text-danger leading-relaxed">
+          {props.error}
+        </span>
       </Show>
-    </label>
-    <div>{props.children}</div>
-    <Show when={props.error} fallback={
-      <Show when={props.hint}>
-        <span class="block text-[11px] text-faint leading-relaxed">{props.hint}</span>
-      </Show>
-    }>
-      <span role="alert" class="block text-[11px] text-danger leading-relaxed">{props.error}</span>
-    </Show>
-  </div>
-)
+    </div>
+  )
+}
 
 export interface NumberInputProps {
+  id?: string
+  name?: string
   value: number
   onChange: (value: number) => void
   min?: number
@@ -225,12 +301,18 @@ export interface NumberInputProps {
   invalid?: boolean
   placeholder?: string
   ariaLabel?: string
+  ariaDescribedBy?: string
   class?: string
+  ref?: HTMLInputElement | ((el: HTMLInputElement) => void)
 }
 
 export const NumberInput: Component<NumberInputProps> = props => {
   const { messages } = useUILocale()
+  const field = useFormField()
   const step = () => (props.step && props.step > 0 ? props.step : 1)
+  const effectiveId = () => props.id ?? field?.id()
+  const effectiveInvalid = () => props.invalid ?? field?.invalid() ?? false
+  const effectiveDescribedBy = () => props.ariaDescribedBy ?? field?.describedBy()
 
   function clamp(n: number): number {
     let v = n
@@ -260,7 +342,7 @@ export const NumberInput: Component<NumberInputProps> = props => {
   return (
     <div
       class={`ui-field inline-flex items-stretch rounded-control overflow-hidden focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--ring-soft)] ${controlSizes[props.size ?? 'md']} ${
-        props.invalid ? 'border-danger!' : ''
+        effectiveInvalid() ? 'border-danger!' : ''
       } ${
         props.disabled ? 'opacity-50 cursor-not-allowed' : ''
       } ${props.class ?? ''}`}
@@ -275,13 +357,19 @@ export const NumberInput: Component<NumberInputProps> = props => {
         <IconMinus size={13} />
       </button>
       <input
+        ref={el => {
+          if (typeof props.ref === 'function') props.ref(el)
+        }}
+        id={effectiveId()}
+        name={props.name}
         type="number"
         value={props.value}
         min={props.min}
         max={props.max}
         step={step()}
         disabled={props.disabled}
-        aria-invalid={props.invalid || undefined}
+        aria-invalid={effectiveInvalid() || undefined}
+        aria-describedby={effectiveDescribedBy()}
         placeholder={props.placeholder}
         aria-label={props.ariaLabel}
         onInput={e => {
