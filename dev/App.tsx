@@ -120,7 +120,7 @@ export default function App() {
     <UIProvider locale={locale()}>
       <div class="relative min-h-screen bg-bg text-text pb-24">
         <div class="app-ambient" aria-hidden="true" />
-        <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div class="relative z-raised max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
           <PageHeader
             sticky
             title="Cyrene UI Showcase"
@@ -168,6 +168,7 @@ export default function App() {
             }
           >
             <Tabs
+              variant="pill"
               value={section()}
               onChange={setSection}
               items={[
@@ -370,7 +371,7 @@ export default function App() {
                   >
                     <Card hover class="p-6 text-center border-dashed">
                       <div class="text-xs font-medium text-foreground">Right-Click ContextMenu Zone</div>
-                      <div class="text-[11px] text-faint mt-1">Right-click anywhere inside this card to open the native-style Liquid Glass menu.</div>
+                      <div class="text-2xs text-faint mt-1">Right-click anywhere inside this card to open the native-style Liquid Glass menu.</div>
                     </Card>
                   </ContextMenu>
                 </div>
@@ -485,7 +486,7 @@ export default function App() {
                           class="ui-control flex flex-col items-center justify-center gap-2 p-3 rounded-xl border border-subtle bg-control hover:bg-hover hover:border-glass-border-hover cursor-pointer text-center"
                         >
                           <IconComp size={20} class="text-accent" />
-                          <span class="font-mono text-[10px] text-muted truncate w-full">{name}</span>
+                          <span class="font-mono text-3xs text-muted truncate w-full">{name}</span>
                         </button>
                       )}
                     </For>
