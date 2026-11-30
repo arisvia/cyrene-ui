@@ -79,6 +79,14 @@ Pass `scrollStorageKey` to persist the scroll offset in `sessionStorage` across 
 </AppShell>
 ```
 
+## Live Preview
+
+The interactive showcase is deployed to GitHub Pages on every push to `main` via `.github/workflows/pages.yml` (artifact-based `actions/deploy-pages`, no `gh-pages` branch):
+
+**https://arisvia.github.io/cyrene-ui/**
+
+> One-time repo setup: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+
 ## Development
 
 ```sh
