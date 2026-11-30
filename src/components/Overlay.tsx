@@ -510,6 +510,31 @@ export interface DropdownItem {
   onSelect?: () => void
 }
 
+/** Keeps a floating panel glued to its anchor even for pure layout shifts (no scroll/resize event). */
+function trackAnchorWhileOpen(
+  isOpen: () => boolean,
+  getAnchor: () => HTMLElement | undefined,
+  update: () => void,
+) {
+  let raf = 0
+  let last = ''
+  const tick = () => {
+    if (!isOpen()) return
+    const el = getAnchor()
+    if (el?.isConnected) {
+      const r = el.getBoundingClientRect()
+      const key = `${r.left},${r.top},${r.width},${r.height}`
+      if (key !== last) {
+        last = key
+        update()
+      }
+    }
+    raf = requestAnimationFrame(tick)
+  }
+  raf = requestAnimationFrame(tick)
+  onCleanup(() => cancelAnimationFrame(raf))
+}
+
 function computeMenuStyle(
   anchor: { left: number; right: number; top: number; bottom: number },
   align: 'left' | 'right' = 'left',
@@ -537,9 +562,10 @@ function computeMenuStyle(
     'max-width': `${maxW}px`,
     'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
     left: `${left}px`,
+    // When neither side has 120px of room, shift the anchor so the floor-sized panel stays on-screen.
     ...(placeUp
-      ? { bottom: `${vh - topAnchor}px` }
-      : { top: `${bottomAnchor}px` }),
+      ? { bottom: `${Math.min(vh - topAnchor, Math.max(margin, vh - margin - 120))}px` }
+      : { top: `${Math.min(bottomAnchor, Math.max(margin, vh - margin - 120))}px` }),
   }
 }
 
@@ -720,6 +746,7 @@ export const Dropdown: Component<DropdownProps> = props => {
     queueMicrotask(() => {
       if (open()) updatePosition()
     })
+    trackAnchorWhileOpen(open, () => rootRef, updatePosition)
 
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node
@@ -859,8 +886,8 @@ export const Popover: Component<PopoverProps> = props => {
       'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
       left: `${left}px`,
       ...(placeUp
-        ? { bottom: `${window.innerHeight - topAnchor}px` }
-        : { top: `${bottomAnchor}px` }),
+        ? { bottom: `${Math.min(window.innerHeight - topAnchor, Math.max(margin, window.innerHeight - margin - 120))}px` }
+        : { top: `${Math.min(bottomAnchor, Math.max(margin, window.innerHeight - margin - 120))}px` }),
     })
   }
 
@@ -879,6 +906,7 @@ export const Popover: Component<PopoverProps> = props => {
     queueMicrotask(() => {
       if (isOpen()) updatePosition()
     })
+    trackAnchorWhileOpen(isOpen, () => rootRef, updatePosition)
 
     let panelRo: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined' && panelRef) {

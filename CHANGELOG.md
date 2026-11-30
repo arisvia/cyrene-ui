@@ -7,6 +7,7 @@
 ### Fixed
 - **浮层焦点与键盘可达性**：引入共享对话框层级栈（`pushDialogLayer`），嵌套 `Modal`/`Drawer`/`ModalHost`/`CommandPalette` 时仅最顶层拦截 Tab 与方向键/Enter，修复底层对话框劫持顶层按键与焦点的问题；`CommandPalette` 补齐焦点陷阱并在关闭时正确恢复焦点（含焦点位于选项按钮时）；`Modal`/`Drawer`/`ModalHost` 关闭时不再抢回 `onClose` 已转移的焦点，`ModalHost` 队列切换不再窃取上层浮层焦点、会话结束重置焦点记忆；`Dropdown`/`ContextMenu` 键盘处理增加 IME 与 `defaultPrevented` 守卫；`ContextMenu` 随外部滚动关闭（内部滚动豁免）。
 - **浮层菜单健壮性**：`Dropdown`/`ContextMenu` 键盘处理增加 IME 与 `defaultPrevented` 守卫；`ContextMenu` 随外部滚动关闭（内部滚动豁免）。
+- **浮层定位**：菜单/Popover 在极小视口下对 120px 最小高度做锚点夹紧，不再溢出屏幕；`Dropdown`/`Popover` 通过 rAF 锚点追踪响应纯布局位移（如 SaveBar 出现导致 BackToTop 上移）。
 
 ## [0.2.0] - 2026-11-30
 
