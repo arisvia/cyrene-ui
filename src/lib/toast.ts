@@ -97,21 +97,29 @@ function push(kind: ToastKind, message: string, opts?: ToastOptions | string): n
   )
 
   const id = duplicate?.id ?? ++nextId
+  const wasPaused = timerStates.get(id)?.paused ?? false
   clearTimer(id)
   const duration = options.duration ?? duplicate?.duration ?? DEFAULT_DURATIONS[kind]
 
-  const item: Toast = {
-    id,
-    kind,
-    message,
-    title: options.title ?? duplicate?.title,
-    duration,
-    createdAt: Date.now(),
+  if (!duplicate) {
+    const item: Toast = {
+      id,
+      kind,
+      message,
+      title: options.title,
+      duration,
+      createdAt: Date.now(),
+    }
+    setToasts(t => [...t, item])
   }
-
-  setToasts(t => (duplicate ? t.map(existing => (existing.id === id ? item : existing)) : [...t, item]))
+  // Duplicates keep the existing item object so keyed rows (and hover/focus) stay stable.
   if (duration > 0) {
-    scheduleTimer(id, duration)
+    if (wasPaused) {
+      // Hovered toast re-pushed: keep it paused with a fresh duration until the pointer leaves.
+      timerStates.set(id, { remaining: duration, startedAt: Date.now(), paused: true })
+    } else {
+      scheduleTimer(id, duration)
+    }
   }
 
   return id

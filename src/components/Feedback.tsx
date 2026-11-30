@@ -182,6 +182,18 @@ export function Toaster() {
       <For each={toasts()}>
         {toastItem => {
           const style = () => kindStyles[toastItem.kind] || kindStyles.info
+          const kindIcon = () => {
+            switch (toastItem.kind) {
+              case 'success':
+                return <IconCheck size="sm" class="w-3.5 h-3.5" />
+              case 'error':
+                return <IconAlertCircle size="sm" class="w-3.5 h-3.5" />
+              case 'warning':
+                return <IconAlertTriangle size="sm" class="w-3.5 h-3.5" />
+              default:
+                return <IconInfo size="sm" class="w-3.5 h-3.5" />
+            }
+          }
           return (
             <div
               onMouseEnter={() => pauseToast(toastItem.id)}
@@ -189,18 +201,7 @@ export function Toaster() {
               class={`pointer-events-auto relative w-full p-3 rounded-xl shadow-glass-hover backdrop-blur-lg transition-all duration-200 animate-slide-up flex items-start gap-3 select-none ${style().card}`}
             >
               <div class={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${style().iconWrap}`}>
-                <Show when={toastItem.kind === 'success'}>
-                  <IconCheck size="sm" class="w-3.5 h-3.5" />
-                </Show>
-                <Show when={toastItem.kind === 'error'}>
-                  <IconAlertCircle size="sm" class="w-3.5 h-3.5" />
-                </Show>
-                <Show when={toastItem.kind === 'warning'}>
-                  <IconAlertTriangle size="sm" class="w-3.5 h-3.5" />
-                </Show>
-                <Show when={toastItem.kind === 'info'}>
-                  <IconInfo size="sm" class="w-3.5 h-3.5" />
-                </Show>
+                {kindIcon()}
               </div>
 
               <div class="flex-1 min-w-0 pt-0.5">
