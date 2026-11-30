@@ -825,8 +825,12 @@ export const Slider: Component<SliderProps> = props => {
 
   let lastNotified: number | undefined
 
-  function commitChange(val: number) {
-    if (lastNotified === val) return
+  function commitChange(val: number, source: 'input' | 'change') {
+    // The trailing `change` of one gesture duplicates the last `input`; drop it.
+    if (source === 'change' && lastNotified === val) return
+    // Repeated `input` at the same value is noise unless the controlled value diverged
+    // (e.g. the parent rejected or reset the last committed value).
+    if (source === 'input' && lastNotified === val && props.value === val) return
     lastNotified = val
     props.onChange?.(val)
   }
@@ -863,10 +867,10 @@ export const Slider: Component<SliderProps> = props => {
           onInput={e => {
             const val = Number(e.currentTarget.value)
             props.onInput?.(val)
-            commitChange(val)
+            commitChange(val, 'input')
           }}
           onChange={e => {
-            commitChange(Number(e.currentTarget.value))
+            commitChange(Number(e.currentTarget.value), 'change')
           }}
           class="relative w-full z-10 appearance-none bg-transparent [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent [&::-moz-range-progress]:bg-transparent focus-visible:ring-2 focus-visible:ring-accent/30 rounded-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
         />
