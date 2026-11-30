@@ -632,6 +632,7 @@ export interface SegmentedProps<T extends string = string> {
 
 export function Segmented<T extends string = string>(props: SegmentedProps<T>): JSX.Element {
   const size = () => props.size ?? 'sm'
+  const field = useFormField()
   const options = createMemo(() => props.options)
   const [thumb, setThumb] = createSignal<{ left: number; width: number }>({ left: 0, width: 0 })
   let trackRef: HTMLDivElement | undefined
@@ -713,6 +714,9 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     <div
       role="tablist"
       aria-label={props.ariaLabel}
+      id={field?.id()}
+      aria-describedby={field?.describedBy()}
+      aria-invalid={field?.invalid() || undefined}
       aria-disabled={props.disabled || undefined}
       class={`${
         props.block ? 'flex w-full' : 'inline-flex shrink-0 max-w-full'
@@ -903,6 +907,7 @@ export interface RadioGroupProps<T extends string = string> {
 
 export function RadioGroup<T extends string = string>(props: RadioGroupProps<T>): JSX.Element {
   const groupName = props.name ?? createUniqueId()
+  const field = useFormField()
   const isCard = () => props.variant === 'card'
   const isHorizontal = () => props.orientation === 'horizontal'
 
@@ -910,6 +915,9 @@ export function RadioGroup<T extends string = string>(props: RadioGroupProps<T>)
     <div
       role="radiogroup"
       aria-label={props.ariaLabel}
+      id={field?.id()}
+      aria-describedby={field?.describedBy()}
+      aria-invalid={field?.invalid() || undefined}
       class={`flex ${isHorizontal() ? 'flex-row flex-wrap gap-3' : 'flex-col gap-2'} ${props.class ?? ''}`}
     >
       <For each={props.options}>
