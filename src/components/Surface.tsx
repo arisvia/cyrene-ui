@@ -49,7 +49,7 @@ export const PageHeader: Component<PageHeaderProps> = props => {
   return (
     <header
       data-scrolled={isSticky() && scrolled() ? 'true' : undefined}
-      class={`${isSticky() ? `sticky ${props.stickyTop ?? 'top-3'} z-20 rounded-2xl glass-sticky px-5 py-4` : 'relative'} space-y-3 ${props.class ?? ''}`}
+      class={`${isSticky() ? `sticky ${props.stickyTop ?? 'top-3'} z-sticky rounded-2xl glass-sticky px-5 py-4` : 'relative'} space-y-3 ${props.class ?? ''}`}
     >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="min-w-0">
@@ -87,7 +87,7 @@ export const Divider: Component<DividerProps> = props => {
   return (
     <Show
       when={!vertical()}
-      fallback={<div role="separator" aria-orientation="vertical" class={`inline-block w-px self-stretch bg-subtle shrink-0 ${props.class ?? 'h-4'}`} />}
+      fallback={<div role="separator" aria-orientation="vertical" class={`inline-block w-px bg-subtle shrink-0 ${props.class ?? 'h-4 self-stretch'}`} />}
     >
       <Show
         when={props.label}
@@ -95,7 +95,7 @@ export const Divider: Component<DividerProps> = props => {
       >
         <div role="separator" class={`flex items-center gap-3 ${props.class ?? ''}`}>
           <div class="flex-1 border-t border-subtle" />
-          <span class="text-[11px] font-medium text-faint shrink-0">{props.label}</span>
+          <span class="text-2xs font-medium text-faint shrink-0">{props.label}</span>
           <div class="flex-1 border-t border-subtle" />
         </div>
       </Show>
@@ -151,7 +151,7 @@ export const StatCard: Component<StatCardProps> = props => (
               {props.value}
             </div>
             <Show when={props.trend}>
-              <span class={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${STAT_TREND_CLASSES[props.trend!.tone ?? 'gray']}`}>
+              <span class={`inline-flex items-center px-1.5 py-0.5 rounded-full text-3xs font-medium border ${STAT_TREND_CLASSES[props.trend!.tone ?? 'gray']}`}>
                 {props.trend!.label}
               </span>
             </Show>
@@ -196,7 +196,7 @@ export const Descriptions: Component<DescriptionsProps> = props => {
       <For each={props.items}>
         {item => (
           <div class={`min-w-0 rounded-xl border border-subtle/60 bg-surface-inset/50 px-3 py-2.5 ${spanClass(item.span)}`}>
-            <dt class="text-[11px] font-medium text-faint truncate">{item.label}</dt>
+            <dt class="text-2xs font-medium text-faint truncate">{item.label}</dt>
             <dd class="mt-1 text-xs font-medium text-foreground wrap-break-word">{item.value}</dd>
           </div>
         )}
