@@ -18,6 +18,7 @@ import {
   pushEscapeHandler,
   trapTabInPanel,
 } from '../lib/overlayStack'
+import { isComposingEvent } from '../lib/dom'
 import { useUILocale } from '../locale'
 import { IconClose, IconInfo } from '../icons'
 import { IconButton } from './Button'
@@ -558,6 +559,7 @@ function handleMenuKeyDown(
   setActiveIdx: (idx: number) => void,
   onActivate: (item: DropdownItem) => void,
 ) {
+  if (e.defaultPrevented || isComposingEvent(e)) return
   const valid = items
     .map((item, idx) => (!item.divider && !item.disabled ? idx : -1))
     .filter(idx => idx >= 0)
@@ -1010,14 +1012,20 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
       })
     }
     const popEscape = pushEscapeHandler(closeMenu)
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && menuRef?.contains(e.target)) return
+      closeMenu()
+    }
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', onScroll, true)
     onCleanup(() => {
       popEscape()
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', onScroll, true)
     })
   })
 
