@@ -1,6 +1,6 @@
 import { createSignal, createMemo, Show, type Component, createEffect, onMount, onCleanup } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { acquireScrollLock, pushEscapeHandler } from './overlayStack'
+import { acquireScrollLock, focusIsUnclaimed, pushDialogLayer, pushEscapeHandler, type DialogLayer } from './overlayStack'
 import { Button } from '../components/Button'
 import { useUILocale } from '../locale'
 import { IconAlertCircle, IconAlertTriangle, IconInfo } from '../icons'
@@ -64,6 +64,7 @@ export const ModalHost: Component = () => {
   let panelRef: HTMLDivElement | undefined
   let confirmBtnRef: HTMLButtonElement | undefined
   let cancelBtnRef: HTMLButtonElement | undefined
+  let dialogLayer: DialogLayer | undefined
 
   const isOpen = createMemo(() => Boolean(active()))
 
@@ -72,17 +73,26 @@ export const ModalHost: Component = () => {
     if (!item) return
     setQueue(prev => prev.slice(1))
     item.resolve(res)
-    if (queue().length === 0 && prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+    if (
+      queue().length === 0 &&
+      prevFocus &&
+      prevFocus.isConnected &&
+      typeof prevFocus.focus === 'function' &&
+      (focusIsUnclaimed() || panelRef?.contains(document.activeElement))
+    ) {
       prevFocus.focus()
-      prevFocus = null
     }
+    if (queue().length === 0) prevFocus = null
   }
 
   createEffect(() => {
     if (!isOpen()) return
     const releaseScroll = acquireScrollLock()
     const popEscape = pushEscapeHandler(() => handleClose(false))
+    dialogLayer = pushDialogLayer()
     onCleanup(() => {
+      dialogLayer?.pop()
+      dialogLayer = undefined
       popEscape()
       releaseScroll()
     })
@@ -96,7 +106,7 @@ export const ModalHost: Component = () => {
     }
     let mounted = true
     queueMicrotask(() => {
-      if (!mounted) return
+      if (!mounted || !dialogLayer?.isTopDialog()) return
       if (!item.isAlert && (item.variant === 'danger' || item.variant === 'warning')) {
         cancelBtnRef?.focus()
       } else {
@@ -111,7 +121,7 @@ export const ModalHost: Component = () => {
   onMount(() => {
     const handleKey = (e: KeyboardEvent) => {
       const item = currentDialog()
-      if (!item || e.defaultPrevented) return
+      if (!item || e.defaultPrevented || !dialogLayer?.isTopDialog()) return
       if (e.key === 'Tab') {
         const buttons = [item.isAlert ? undefined : cancelBtnRef, confirmBtnRef].filter(
           (el): el is HTMLButtonElement => Boolean(el && !el.disabled),

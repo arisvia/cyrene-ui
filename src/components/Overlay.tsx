@@ -10,7 +10,14 @@ import {
   onCleanup,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { acquireScrollLock, pushEscapeHandler } from '../lib/overlayStack'
+import {
+  acquireScrollLock,
+  focusIsUnclaimed,
+  getFocusableElements,
+  pushDialogLayer,
+  pushEscapeHandler,
+  trapTabInPanel,
+} from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconClose, IconInfo } from '../icons'
 import { IconButton } from './Button'
@@ -29,22 +36,6 @@ export interface ModalProps {
   children?: JSX.Element
 }
 
-function getFocusable(root: HTMLElement | undefined): HTMLElement[] {
-  if (!root) return []
-  return Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
-    ),
-  ).filter(
-    el =>
-      el.tabIndex >= 0 &&
-      !el.matches(':disabled') &&
-      !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
-      getComputedStyle(el).display !== 'none' &&
-      getComputedStyle(el).visibility !== 'hidden',
-  )
-}
-
 function setupDialogFocus(
   open: () => boolean,
   panel: () => HTMLDivElement | undefined,
@@ -55,39 +46,37 @@ function setupDialogFocus(
     const previousFocus = document.activeElement
     const releaseScroll = acquireScrollLock()
     const popEscape = pushEscapeHandler(onEscape)
+    const dialogLayer = pushDialogLayer()
     let active = true
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if (e.key === 'Tab') {
-        const panelEl = panel()
-        const elements = getFocusable(panelEl)
-        const first = elements[0]
-        const last = elements[elements.length - 1]
-        if (!first || !panelEl?.contains(document.activeElement)) {
-          e.preventDefault()
-          ;((e.shiftKey ? last : first) ?? panelEl)?.focus()
-        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panelEl)) {
-          e.preventDefault()
-          last?.focus()
-        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panelEl)) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
+      if (e.defaultPrevented || !dialogLayer.isTopDialog()) return
+      trapTabInPanel(e, panel())
     }
     document.addEventListener('keydown', onKey)
 
     queueMicrotask(() => {
-      if (active) (getFocusable(panel())[0] ?? panel())?.focus()
+      if (active && dialogLayer.isTopDialog()) (getFocusableElements(panel())[0] ?? panel())?.focus()
     })
 
     onCleanup(() => {
       active = false
       document.removeEventListener('keydown', onKey)
+      dialogLayer.pop()
       popEscape()
       releaseScroll()
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
+      const panelEl = panel()
+      const focusWasInsidePanel = Boolean(
+        panelEl && document.activeElement instanceof Node && panelEl.contains(document.activeElement),
+      )
+      // Only restore focus when no one else (e.g. onClose side effects) claimed it.
+      if (
+        previousFocus instanceof HTMLElement &&
+        previousFocus.isConnected &&
+        (focusIsUnclaimed() || focusWasInsidePanel)
+      ) {
+        previousFocus.focus()
+      }
     })
   })
 }
@@ -558,7 +547,7 @@ function restoreTriggerFocus(container: HTMLElement | undefined, previousFocus: 
     previousFocus.focus()
     return
   }
-  const target = getFocusable(container)[0]
+  const target = getFocusableElements(container)[0]
   if (target?.isConnected) target.focus()
 }
 

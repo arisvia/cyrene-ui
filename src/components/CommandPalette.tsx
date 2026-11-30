@@ -13,7 +13,7 @@ import {
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { isComposingEvent } from '../lib/dom'
-import { acquireScrollLock, pushEscapeHandler } from '../lib/overlayStack'
+import { acquireScrollLock, pushDialogLayer, pushEscapeHandler, trapTabInPanel, type DialogLayer } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconSearch } from '../icons'
 import { Kbd } from './Button'
@@ -47,7 +47,9 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
   const [activeIndex, setActiveIndex] = createSignal(0)
   const listId = createUniqueId()
   let inputRef: HTMLInputElement | undefined
+  let panelRef: HTMLDivElement | undefined
   let previousFocus: Element | null = null
+  let dialogLayer: DialogLayer | undefined
 
   const filtered = createMemo(() => {
     const q = query().trim().toLowerCase()
@@ -74,18 +76,24 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
       previousFocus = document.activeElement
       const releaseScroll = acquireScrollLock()
       const popEscape = pushEscapeHandler(() => props.onClose())
+      dialogLayer = pushDialogLayer()
       let active = true
       queueMicrotask(() => {
         if (active) inputRef?.focus()
       })
       onCleanup(() => {
         active = false
+        dialogLayer?.pop()
+        dialogLayer = undefined
         popEscape()
         releaseScroll()
+        const focusWasInsidePanel = Boolean(
+          panelRef && document.activeElement instanceof Node && panelRef.contains(document.activeElement),
+        )
         if (
           previousFocus instanceof HTMLElement &&
           previousFocus.isConnected &&
-          (!document.activeElement || document.activeElement === document.body || document.activeElement === inputRef)
+          (!document.activeElement || document.activeElement === document.body || focusWasInsidePanel)
         ) {
           previousFocus.focus()
         }
@@ -124,6 +132,12 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
         return
       }
       if (!props.open || isComposingEvent(e)) return
+      if (e.key === 'Tab') {
+        if (!e.defaultPrevented && dialogLayer?.isTopDialog()) trapTabInPanel(e, panelRef)
+        return
+      }
+      // A dialog opened above the palette owns arrow/Enter keys until it closes.
+      if (!dialogLayer?.isTopDialog()) return
       const list = filtered()
       const valid = actionableIndices()
       if (e.key === 'ArrowDown' && valid.length > 0) {
@@ -155,6 +169,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
             class="absolute inset-0 w-full h-full bg-overlay backdrop-blur-md animate-fade-in border-none cursor-default"
           />
           <div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label={props.placeholder ?? messages().commandPlaceholder}

@@ -76,3 +76,74 @@ export function pushEscapeHandler(onEscape: () => void): () => void {
     syncEscapeListener()
   }
 }
+
+const dialogStack: symbol[] = []
+
+export interface DialogLayer {
+  isTopDialog: () => boolean
+  pop: () => void
+}
+
+/** Registers a focus-trapping dialog; only the topmost dialog may hijack Tab. LIFO removal. */
+export function pushDialogLayer(): DialogLayer {
+  const token = Symbol('dialog')
+  dialogStack.push(token)
+  let removed = false
+  return {
+    isTopDialog: () => dialogStack[dialogStack.length - 1] === token,
+    pop: () => {
+      if (removed) return
+      removed = true
+      const idx = dialogStack.lastIndexOf(token)
+      if (idx >= 0) dialogStack.splice(idx, 1)
+    },
+  }
+}
+
+/** Collects tabbable elements inside an overlay panel, skipping disabled/hidden ones. */
+export function getFocusableElements(root: HTMLElement | undefined): HTMLElement[] {
+  if (!root) return []
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+    ),
+  ).filter(
+    el =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled') &&
+      !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      getComputedStyle(el).display !== 'none' &&
+      getComputedStyle(el).visibility !== 'hidden',
+  )
+}
+
+/** Keeps Tab cycling inside `panel`. Returns true when the event was handled. */
+export function trapTabInPanel(e: KeyboardEvent, panel: HTMLElement | undefined): boolean {
+  if (e.key !== 'Tab' || !panel) return false
+  const elements = getFocusableElements(panel)
+  const first = elements[0]
+  const last = elements[elements.length - 1]
+  const activeEl = document.activeElement
+  if (!first || !panel.contains(activeEl)) {
+    e.preventDefault()
+    ;((e.shiftKey ? last : first) ?? panel)?.focus()
+    return true
+  }
+  if (e.shiftKey && (activeEl === first || activeEl === panel)) {
+    e.preventDefault()
+    last?.focus()
+    return true
+  }
+  if (!e.shiftKey && (activeEl === last || activeEl === panel)) {
+    e.preventDefault()
+    first.focus()
+    return true
+  }
+  return false
+}
+
+/** True when focus is unset/on body, i.e. no one else claimed it after an overlay closed. */
+export function focusIsUnclaimed(): boolean {
+  const el = document.activeElement
+  return !el || el === document.body
+}
