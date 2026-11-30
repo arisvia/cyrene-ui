@@ -335,6 +335,7 @@ export interface PaginationProps {
   onChange: (page: number) => void
   disabled?: boolean
   showSummary?: boolean
+  compact?: boolean
   class?: string
 }
 
@@ -370,8 +371,11 @@ export const Pagination: Component<PaginationProps> = props => {
   }
 
   return (
-    <nav aria-label="Pagination" class={`flex items-center justify-between gap-3 flex-wrap ${props.class ?? ''}`}>
-      <Show when={props.showSummary}>
+    <nav
+      aria-label="Pagination"
+      class={`${props.compact ? 'inline-flex items-center' : 'flex items-center justify-between gap-3 flex-wrap'} ${props.class ?? ''}`}
+    >
+      <Show when={props.showSummary && !props.compact}>
         <span class="text-xs text-faint font-mono tabular-nums">
           {props.page} / {totalPages()}
         </span>
@@ -387,28 +391,37 @@ export const Pagination: Component<PaginationProps> = props => {
         >
           <IconChevronLeft size={14} />
         </IconButton>
-        <For each={pages()}>
-          {entry => (
-            <Show
-              when={entry !== 'ellipsis'}
-              fallback={<span class="px-1.5 text-xs text-faint select-none">…</span>}
-            >
-              <button
-                type="button"
-                disabled={props.disabled}
-                aria-current={props.page === entry ? 'page' : undefined}
-                onClick={() => go(entry as number)}
-                class={`ui-control min-w-8 h-8 px-2 rounded-control border text-xs font-mono tabular-nums cursor-pointer disabled:opacity-50 ${
-                  props.page === entry
-                    ? 'bg-accent border-transparent text-on-accent font-semibold shadow-accent'
-                    : 'bg-control border-control-border text-muted hover:text-foreground hover:bg-hover'
-                }`}
+        <Show
+          when={!props.compact}
+          fallback={
+            <span class="px-1.5 text-xs text-faint font-mono tabular-nums select-none">
+              {props.page} / {totalPages()}
+            </span>
+          }
+        >
+          <For each={pages()}>
+            {entry => (
+              <Show
+                when={entry !== 'ellipsis'}
+                fallback={<span class="px-1.5 text-xs text-faint select-none">…</span>}
               >
-                {entry}
-              </button>
-            </Show>
-          )}
-        </For>
+                <button
+                  type="button"
+                  disabled={props.disabled}
+                  aria-current={props.page === entry ? 'page' : undefined}
+                  onClick={() => go(entry as number)}
+                  class={`ui-control min-w-8 h-8 px-2 rounded-control border text-xs font-mono tabular-nums cursor-pointer disabled:opacity-50 ${
+                    props.page === entry
+                      ? 'bg-accent border-transparent text-on-accent font-semibold shadow-accent'
+                      : 'bg-control border-control-border text-muted hover:text-foreground hover:bg-hover'
+                  }`}
+                >
+                  {entry}
+                </button>
+              </Show>
+            )}
+          </For>
+        </Show>
         <IconButton
           size="sm"
           variant="secondary"

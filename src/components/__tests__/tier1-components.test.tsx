@@ -323,6 +323,65 @@ describe('CommandPalette & AppShell & Theme Init', () => {
     expect(getByRole('button', { name: '展开侧边栏' })).toBeTruthy()
   })
 
+  it('supports AppShell custom backgroundLayer, transparent shell, breakpoint, stickyTopBar, and renderNavLink', () => {
+    const onRouterClick = vi.fn()
+    const onDisabledClick = vi.fn()
+    const { container, getAllByRole, getByText } = render(() => (
+      <AppShell
+        transparent
+        breakpoint="md"
+        stickyTopBar
+        backgroundLayer={<div data-testid="wallpaper">BG</div>}
+        topBar={<span>Top Actions</span>}
+        renderNavLink={({ item, class: cls, children, onClick }) => (
+          <a
+            data-router-link={item.id}
+            href={item.href}
+            class={`${cls} ${item.active ? 'router-active' : ''}`}
+            onClick={e => {
+              e.preventDefault()
+              onRouterClick(item.id)
+              onClick(e)
+            }}
+          >
+            {children}
+          </a>
+        )}
+        nav={[
+          { id: 'home', label: 'Home', href: '/', active: true },
+          { id: 'locked', label: 'Locked', href: '/locked', disabled: true, onClick: onDisabledClick },
+        ]}
+      >
+        <div>Body</div>
+      </AppShell>
+    ))
+
+    const root = container.firstElementChild as HTMLElement
+    expect(root.classList.contains('bg-transparent')).toBe(true)
+    expect(root.classList.contains('bg-bg')).toBe(false)
+    expect(root.classList.contains('md:flex-row')).toBe(true)
+    expect(root.classList.contains('lg:flex-row')).toBe(false)
+    expect(getByText('BG').parentElement?.classList.contains('z-0')).toBe(true)
+
+    const aside = container.querySelector('aside')!
+    expect(aside.classList.contains('md:flex')).toBe(true)
+    expect(aside.classList.contains('lg:flex')).toBe(false)
+
+    const stickyTopBar = container.querySelector('main > div')!
+    expect(stickyTopBar.classList.contains('sticky')).toBe(true)
+    expect(stickyTopBar.classList.contains('glass-sticky')).toBe(true)
+    expect(stickyTopBar.classList.contains('md:flex')).toBe(true)
+
+    const homeLinks = getAllByRole('link', { name: 'Home' })
+    expect(homeLinks[0].getAttribute('data-router-link')).toBe('home')
+    fireEvent.click(homeLinks[0])
+    expect(onRouterClick).toHaveBeenCalledWith('home')
+
+    const lockedLink = container.querySelector('a[data-router-link="locked"]')!
+    fireEvent.click(lockedLink)
+    expect(onDisabledClick).not.toHaveBeenCalled()
+  })
+
   it('generates and applies stored theme script for custom prefix including zero surfaceAlpha', () => {
     const mockStorage: Record<string, string> = {
       'subrefine-theme': 'light',
@@ -446,5 +505,37 @@ describe('CommandPalette & AppShell & Theme Init', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(cmdOpen()).toBe(false)
     expect(document.activeElement).toBe(launchBtn)
+  })
+
+  it('keeps AppShell <nav> DOM stable on collapse and avoids Popup reposition on internal scroll', async () => {
+    const { container, getByRole } = render(() => (
+      <AppShell
+        brand={<span>Brand</span>}
+        nav={[{ id: 'n1', label: 'Nav 1', onClick: () => {} }]}
+      >
+        <Popover
+          trigger={<button type="button">PopScroll</button>}
+          content={<div style={{ height: '400px' }}>Scrollable body</div>}
+        />
+      </AppShell>
+    ))
+
+    const asideNav = container.querySelector('aside nav')
+    fireEvent.click(getByRole('button', { name: '收起侧边栏' }))
+    expect(container.querySelector('aside nav')).toBe(asideNav)
+
+    const body = within(document.body)
+    const popBtn = body.getByRole('button', { name: 'PopScroll' })
+    const anchorSpy = vi.spyOn(popBtn.parentElement!, 'getBoundingClientRect')
+    fireEvent.click(popBtn)
+    await Promise.resolve()
+    const callsAfterOpen = anchorSpy.mock.calls.length
+
+    const popDialog = body.getByRole('dialog', { name: 'Popover' })
+    fireEvent.scroll(popDialog)
+    expect(anchorSpy.mock.calls.length).toBe(callsAfterOpen)
+
+    fireEvent.scroll(document)
+    expect(anchorSpy.mock.calls.length).toBeGreaterThan(callsAfterOpen)
   })
 })

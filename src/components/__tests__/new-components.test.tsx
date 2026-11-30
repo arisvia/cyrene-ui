@@ -115,6 +115,19 @@ describe('Tabs, Pagination, Breadcrumb & Navigation', () => {
     fireEvent.click(getByText('Root'))
     expect(onCrumb).toHaveBeenCalledTimes(1)
   })
+
+  it('renders Pagination compact mode with inline summary only and navigates pages', () => {
+    const [page, setPage] = createSignal(2)
+    const { getByRole, getByText, queryByRole, getAllByText } = render(() => (
+      <Pagination page={page()} totalPages={5} showSummary compact onChange={setPage} />
+    ))
+    expect(getAllByText('2 / 5')).toHaveLength(1)
+    expect(queryByRole('button', { name: '1' })).toBeNull()
+    expect(queryByRole('button', { name: '5' })).toBeNull()
+    fireEvent.click(getByRole('button', { name: '上一页' }))
+    expect(page()).toBe(1)
+    expect(getByText('1 / 5')).toBeTruthy()
+  })
 })
 
 describe('RadioGroup, TagInput, NumberInput & Progress', () => {

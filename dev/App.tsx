@@ -450,7 +450,10 @@ export default function App() {
                     <AsyncState ready={loadReady()} error={false} onRetry={() => setLoadReady(true)} fallback={<Skeleton class="h-12 w-full" />}>
                       <Empty title="All Systems Nominal" description="Toggle AsyncState above to preview the skeleton fallback." />
                     </AsyncState>
-                    <Pagination page={page()} totalPages={12} showSummary onChange={setPage} />
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <Pagination page={page()} totalPages={12} showSummary onChange={setPage} />
+                      <Pagination page={page()} totalPages={12} compact onChange={setPage} />
+                    </div>
                   </Card>
                 </div>
               ),
