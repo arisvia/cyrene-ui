@@ -20,6 +20,9 @@
 - **分页**：越界页码统一按夹紧值展示摘要/高亮/箭头禁用态。
 - **Card**：ref 收敛为回调形式（原元素写回在 Solid 代理 props 下无效或抛错）。
 
+### Added
+- **外壳滚动持久化**：`AppShell` 新增 `scrollStorageKey`，content 模式持久化 `<main>` scrollTop、window 模式持久化 scrollY 至 sessionStorage，重挂载时恢复；卸载时兜底落盘且不因布局未就绪而清空已存偏移。
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

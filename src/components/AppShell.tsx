@@ -44,6 +44,8 @@ export interface AppShellProps {
   onCollapsedChange?: (collapsed: boolean) => void
   collapseStorageKey?: string
   scrollMode?: AppShellScrollMode
+  /** sessionStorage key persisting the scroll offset across remounts (per tab session). */
+  scrollStorageKey?: string
   ambient?: boolean
   backgroundLayer?: JSX.Element
   transparent?: boolean
@@ -68,6 +70,27 @@ function writeStoredCollapsed(key: string | undefined, value: boolean) {
   if (!key || typeof window === 'undefined') return
   try {
     window.localStorage.setItem(key, String(value))
+  } catch {
+    // Ignore storage quota or security errors
+  }
+}
+
+function readStoredScroll(key: string | undefined): number {
+  if (!key || typeof window === 'undefined') return 0
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    const value = raw === null ? 0 : Number(raw)
+    return Number.isFinite(value) && value > 0 ? value : 0
+  } catch {
+    // Ignore storage access restrictions
+    return 0
+  }
+}
+
+function writeStoredScroll(key: string | undefined, value: number) {
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(key, String(Math.round(value)))
   } catch {
     // Ignore storage quota or security errors
   }
@@ -130,19 +153,37 @@ export const AppShell: Component<AppShellProps> = props => {
   }
 
   createEffect(() => {
+    const storageKey = props.scrollStorageKey
     if (isContentScroll()) {
       const el = mainRef
       if (!el) return
-      const onScroll = () => setScrolled(el.scrollTop > 8)
+      const restore = readStoredScroll(storageKey)
+      if (restore > 0) el.scrollTop = restore
+      const onScroll = () => {
+        setScrolled(el.scrollTop > 8)
+        writeStoredScroll(storageKey, el.scrollTop)
+      }
       el.addEventListener('scroll', onScroll, { passive: true })
-      onScroll()
-      onCleanup(() => el.removeEventListener('scroll', onScroll))
+      setScrolled(el.scrollTop > 8)
+      onCleanup(() => {
+        el.removeEventListener('scroll', onScroll)
+        // Flush the latest offset on unmount (SPA navigation) without clobbering it during mount.
+        if (el.scrollTop > 0 || readStoredScroll(storageKey) === 0) writeStoredScroll(storageKey, el.scrollTop)
+      })
       return
     }
-    const onScroll = () => setScrolled(window.scrollY > 8)
+    const restore = readStoredScroll(storageKey)
+    if (restore > 0) window.scrollTo(0, restore)
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8)
+      writeStoredScroll(storageKey, window.scrollY)
+    }
     window.addEventListener('scroll', onScroll, { passive: true })
-    onScroll()
-    onCleanup(() => window.removeEventListener('scroll', onScroll))
+    setScrolled(window.scrollY > 8)
+    onCleanup(() => {
+      window.removeEventListener('scroll', onScroll)
+      if (window.scrollY > 0 || readStoredScroll(storageKey) === 0) writeStoredScroll(storageKey, window.scrollY)
+    })
   })
 
   // Growing past the breakpoint hides the hamburger; close the drawer so it can't strand the UI.
