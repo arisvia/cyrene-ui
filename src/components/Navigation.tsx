@@ -367,10 +367,11 @@ export const Pagination: Component<PaginationProps> = props => {
     const pageSize = props.pageSize && props.pageSize > 0 ? props.pageSize : 20
     return Math.max(1, Math.ceil(total / pageSize))
   })
+  const displayPage = createMemo(() => Math.min(Math.max(1, props.page), totalPages()))
 
   const pages = createMemo(() => {
     const tp = totalPages()
-    const current = Math.min(Math.max(1, props.page), tp)
+    const current = displayPage()
     if (tp <= 7) {
       return Array.from({ length: tp }, (_, i) => i + 1)
     }
@@ -397,15 +398,15 @@ export const Pagination: Component<PaginationProps> = props => {
     >
       <Show when={props.showSummary && !props.compact}>
         <span class="text-xs text-faint font-mono tabular-nums">
-          {props.page} / {totalPages()}
+          {displayPage()} / {totalPages()}
         </span>
       </Show>
       <div class="inline-flex items-center gap-1">
         <IconButton
           size="sm"
           variant="secondary"
-          disabled={props.disabled || props.page <= 1}
-          onClick={() => go(props.page - 1)}
+          disabled={props.disabled || displayPage() <= 1}
+          onClick={() => go(displayPage() - 1)}
           aria-label={messages().prevPage}
           title={messages().prevPage}
         >
@@ -415,7 +416,7 @@ export const Pagination: Component<PaginationProps> = props => {
           when={!props.compact}
           fallback={
             <span class="px-1.5 text-xs text-faint font-mono tabular-nums select-none">
-              {props.page} / {totalPages()}
+              {displayPage()} / {totalPages()}
             </span>
           }
         >
@@ -428,10 +429,10 @@ export const Pagination: Component<PaginationProps> = props => {
                 <button
                   type="button"
                   disabled={props.disabled}
-                  aria-current={props.page === entry ? 'page' : undefined}
+                  aria-current={displayPage() === entry ? 'page' : undefined}
                   onClick={() => go(entry as number)}
                   class={`ui-control min-w-8 h-8 px-2 rounded-control border text-xs font-mono tabular-nums cursor-pointer disabled:opacity-50 ${
-                    props.page === entry
+                    displayPage() === entry
                       ? 'bg-accent border-transparent text-on-accent font-semibold shadow-accent'
                       : 'bg-control border-control-border text-muted hover:text-foreground hover:bg-hover'
                   }`}
@@ -445,8 +446,8 @@ export const Pagination: Component<PaginationProps> = props => {
         <IconButton
           size="sm"
           variant="secondary"
-          disabled={props.disabled || props.page >= totalPages()}
-          onClick={() => go(props.page + 1)}
+          disabled={props.disabled || displayPage() >= totalPages()}
+          onClick={() => go(displayPage() + 1)}
           aria-label={messages().nextPage}
           title={messages().nextPage}
         >
