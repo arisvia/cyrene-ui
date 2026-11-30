@@ -60,6 +60,42 @@
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     --duration: 180ms;
     --sidebar-w: 232px;
+
+    /* ---- Design tokens: single source for sizes, layers, motion ---- */
+    /* Typography (micro = badges/kbd, tiny = hints/descriptions) */
+    --type-micro: 0.625rem;
+    --type-tiny: 0.6875rem;
+    /* Radii */
+    --round-box: 4px;
+    --round-chip: 5px;
+    --round-control: 10px;
+    --round-panel: 18px;
+    /* Overlay geometry */
+    --overlay-margin: 8px;
+    --overlay-min-height: 120px;
+    --menu-min-width: 200px;
+    --select-min-width: 240px;
+    --select-max-width: 520px;
+    --palette-offset: 14vh;
+    --palette-max-height: 70dvh;
+    /* Z-index ladder — keep in sync with src/lib/tokens.ts */
+    --z-raised: 10;
+    --z-sticky: 20;
+    --z-shell: 30;
+    --z-savebar: 40;
+    --z-dialog: 100;
+    --z-select: 110;
+    --z-popover: 112;
+    --z-menu: 115;
+    --z-modal-host: 120;
+    --z-palette: 125;
+    --z-toast: 130;
+    --z-tooltip: 140;
+    /* Motion */
+    --duration-fast: 160ms;
+    --duration-slow: 240ms;
+    --duration-theme: 420ms;
+    --ease-theme: cubic-bezier(0.25, 1, 0.5, 1);
     color-scheme: dark;
   }
 
@@ -264,8 +300,12 @@
   --color-ring-soft: var(--ring-soft);
   --font-sans: var(--font);
   --font-mono: var(--app-mono);
-  --radius-card: 18px;
-  --radius-control: 10px;
+  --radius-card: var(--round-panel);
+  --radius-control: var(--round-control);
+  --radius-chip: var(--round-chip);
+  --radius-box: var(--round-box);
+  --text-2xs: var(--type-tiny);
+  --text-3xs: var(--type-micro);
   --shadow-glass: var(--glass-depth);
   --shadow-glass-hover: var(--glass-depth-hover);
   --shadow-accent: var(--accent-shadow);
@@ -311,7 +351,7 @@
     min-height: 2.625rem;
     padding: 0.625rem 0.875rem;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: var(--round-control);
     color: var(--text-muted);
     font-size: 0.875rem;
     font-weight: 500;
@@ -319,7 +359,7 @@
   }
   .nav-link:hover { color: var(--text); background: var(--glass-hover); }
   .nav-link.nav-active { color: var(--accent); background: var(--ring-soft); border-color: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .nav-link.nav-active::before { content: ''; position: absolute; left: -1px; top: 30%; height: 40%; width: 3px; background: var(--accent); border-radius: 3px; }
+  .nav-link.nav-active::before { content: ''; position: absolute; left: -1px; top: 30%; height: 40%; width: 3px; background: var(--accent); border-radius: var(--round-box); }
 
   .pill {
     display: inline-flex;
@@ -328,7 +368,7 @@
     min-height: 1.625rem;
     padding: 0.125rem 0.5rem;
     border: 1px solid var(--glass-border);
-    border-radius: 7px;
+    border-radius: var(--round-chip);
     background: var(--glass-hover);
     color: var(--text-muted);
     font-family: var(--app-mono);
@@ -362,7 +402,7 @@
 
 @utility ui-field {
   border: 1px solid var(--control-border);
-  border-radius: 10px;
+  border-radius: var(--round-control);
   background-color: var(--control);
   color: var(--text);
   transition: border-color var(--duration), box-shadow var(--duration), background-color var(--duration);
@@ -438,6 +478,20 @@
   &::-webkit-scrollbar { display: none; }
 }
 
+/* Semantic z-index utilities backed by the :root ladder (Tailwind v4 has no --z-* namespace). */
+@utility z-raised { z-index: var(--z-raised); }
+@utility z-sticky { z-index: var(--z-sticky); }
+@utility z-shell { z-index: var(--z-shell); }
+@utility z-savebar { z-index: var(--z-savebar); }
+@utility z-dialog { z-index: var(--z-dialog); }
+@utility z-select { z-index: var(--z-select); }
+@utility z-popover { z-index: var(--z-popover); }
+@utility z-menu { z-index: var(--z-menu); }
+@utility z-modal-host { z-index: var(--z-modal-host); }
+@utility z-palette { z-index: var(--z-palette); }
+@utility z-toast { z-index: var(--z-toast); }
+@utility z-tooltip { z-index: var(--z-tooltip); }
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -464,7 +518,7 @@
 
 html.light::view-transition-new(root) {
   z-index: 9999;
-  animation: switch-theme-expand 420ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: switch-theme-expand var(--duration-theme) var(--ease-theme) both;
 }
 html.light::view-transition-old(root) {
   z-index: 1;
@@ -473,7 +527,7 @@ html.light::view-transition-old(root) {
 
 html:not(.light)::view-transition-old(root) {
   z-index: 9999;
-  animation: switch-theme-contract 420ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: switch-theme-contract var(--duration-theme) var(--ease-theme) both;
 }
 html:not(.light)::view-transition-new(root) {
   z-index: 1;
