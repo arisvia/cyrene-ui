@@ -22,7 +22,7 @@ export const THEME_COLOR_OPTIONS: ThemeColorOption[] = [
     description: '深邃冷静的经典蓝紫主色调',
     descriptionEn: 'Calm cosmic indigo and violet accent',
     primary: '#6366f1',
-    secondary: '#00d3f2',
+    secondary: '#06b6d4',
     gradient: 'from-[#6366f1] via-[#818cf8] to-[#8b5cf6]',
   },
   {
@@ -31,9 +31,9 @@ export const THEME_COLOR_OPTIONS: ThemeColorOption[] = [
     labelEn: 'Cyan',
     description: '通透清冽的高对比度青蓝渐变',
     descriptionEn: 'Crisp high-contrast cyber cyan accent',
-    primary: '#00d3f2',
-    secondary: '#05df72',
-    gradient: 'from-[#00d3f2] via-[#38bdf8] to-[#05df72]',
+    primary: '#06b6d4',
+    secondary: '#2dd4bf',
+    gradient: 'from-[#06b6d4] via-[#22d3ee] to-[#2dd4bf]',
   },
   {
     id: 'mint',
@@ -41,9 +41,9 @@ export const THEME_COLOR_OPTIONS: ThemeColorOption[] = [
     labelEn: 'Mint',
     description: '轻量柔和的翠绿薄荷视觉主题',
     descriptionEn: 'Fresh emerald mint accent',
-    primary: '#05df72',
-    secondary: '#00d3f2',
-    gradient: 'from-[#05df72] via-[#10b981] to-[#00d3f2]',
+    primary: '#2dd4bf',
+    secondary: '#06b6d4',
+    gradient: 'from-[#2dd4bf] via-[#34d399] to-[#06b6d4]',
   },
   {
     id: 'violet',
@@ -95,6 +95,8 @@ function safeSetItem(key: string, value: string): void {
     }
   } catch {}
 }
+
+let themeTransitionGeneration = 0
 
 export function createThemeStore(options: CreateThemeStoreOptions = {}): ThemeStore {
   const prefix = options.storagePrefix ?? 'cyrene'
@@ -171,7 +173,10 @@ export function createThemeStore(options: CreateThemeStoreOptions = {}): ThemeSt
       doc.documentElement.style.setProperty('--theme-switch-y', `${y}px`)
       doc.documentElement.style.setProperty('--theme-switch-r', `${endRadius}px`)
 
+      const generation = ++themeTransitionGeneration
       const cleanup = () => {
+        // A newer toggle owns the switch vars now; only the latest transition may clear them.
+        if (generation !== themeTransitionGeneration) return
         doc.documentElement.style.removeProperty('--theme-switch-x')
         doc.documentElement.style.removeProperty('--theme-switch-y')
         doc.documentElement.style.removeProperty('--theme-switch-r')
@@ -181,6 +186,7 @@ export function createThemeStore(options: CreateThemeStoreOptions = {}): ThemeSt
         const transition = doc.startViewTransition(() => {
           applyMode(newMode)
         })
+        transition.ready.catch(() => {})
         transition.finished.then(cleanup, cleanup)
       } catch {
         cleanup()
@@ -268,6 +274,7 @@ export function generateThemeInitScript(options: { storagePrefix?: string; wallp
     `    var p = ${prefix};`,
     `    var wk = ${wallpaperKey};`,
     '    if (localStorage.getItem(p + "-theme") === "light") document.documentElement.classList.add("light");',
+    "    if (localStorage.getItem(p + \"-theme\") === \"dark\") document.documentElement.classList.remove(\"light\");",
     '    var tc = localStorage.getItem(p + "-theme-color");',
     '    if (tc) document.documentElement.dataset.themeColor = tc;',
     '    var bgCfg = JSON.parse(localStorage.getItem(wk) || "{}");',

@@ -2,6 +2,7 @@
 (function () {
   try {
     if (localStorage.getItem('cyrene-theme') === 'light') document.documentElement.classList.add('light');
+    if (localStorage.getItem('cyrene-theme') === 'dark') document.documentElement.classList.remove('light');
     var tc = localStorage.getItem('cyrene-theme-color');
     if (tc) document.documentElement.dataset.themeColor = tc;
     var bgCfg = JSON.parse(localStorage.getItem('cyrene_wallpaper_config') || '{}');

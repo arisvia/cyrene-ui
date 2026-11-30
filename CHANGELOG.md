@@ -9,6 +9,7 @@
 - **浮层菜单健壮性**：`Dropdown`/`ContextMenu` 键盘处理增加 IME 与 `defaultPrevented` 守卫；`ContextMenu` 随外部滚动关闭（内部滚动豁免）。
 - **浮层定位**：菜单/Popover 在极小视口下对 120px 最小高度做锚点夹紧，不再溢出屏幕；`Dropdown`/`Popover` 通过 rAF 锚点追踪响应纯布局位移（如 SaveBar 出现导致 BackToTop 上移）。
 - **Toast**：重复推送同类 toast 复用既有对象（键控行稳定），悬停暂停期间保持暂停、不再在光标下自动消失；前序 toast 过期不再使已聚焦的关闭按钮错指到其他 toast。
+- **主题**：`THEME_COLOR_OPTIONS` cyan/mint 色板与 CSS 令牌对齐（#06b6d4/#2dd4bf）；View Transition 快速连切时旧过渡不再清除新过渡的坐标变量，`ready` 拒绝已捕获；`theme-init.js` 与生成脚本对存储 dark 模式移除硬编码 `light` 类。
 
 ## [0.2.0] - 2026-11-30
 
