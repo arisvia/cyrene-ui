@@ -22,6 +22,7 @@ import { isComposingEvent } from '../lib/dom'
 import { useUILocale } from '../locale'
 import { IconClose, IconInfo } from '../icons'
 import { IconButton } from './Button'
+import { OVERLAY_MARGIN, OVERLAY_MIN_HEIGHT, MENU_MIN_WIDTH, zIndex } from '../lib/tokens'
 
 export interface ModalProps {
   open: boolean
@@ -105,7 +106,7 @@ export const Modal: Component<ModalProps> = props => {
   return (
     <Show when={props.open}>
       <Portal>
-        <div class="fixed inset-0 z-100 flex items-center justify-center p-4 sm:p-6">
+        <div class="fixed inset-0 z-dialog flex items-center justify-center p-4 sm:p-6">
           <button
             type="button"
             tabIndex={-1}
@@ -121,7 +122,7 @@ export const Modal: Component<ModalProps> = props => {
             tabIndex={-1}
             aria-modal="true"
             aria-label={props.title || 'Dialog'}
-            class={`relative flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] w-full ${maxWClass()} rounded-2xl glass-float animate-scale-in z-10 shadow-2xl ${props.class ?? ''}`}
+            class={`relative flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] w-full ${maxWClass()} rounded-2xl glass-float animate-scale-in z-raised shadow-2xl ${props.class ?? ''}`}
           >
             <div class="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-subtle/50 bg-surface-inset/50 rounded-t-2xl">
               <Show when={props.header} fallback={<h3 class="min-w-0 text-sm font-semibold wrap-break-word">{props.title}</h3>}>
@@ -186,7 +187,7 @@ export const Drawer: Component<DrawerProps> = props => {
   return (
     <Show when={props.open}>
       <Portal>
-        <div class={`fixed inset-0 z-100 flex ${side() === 'left' ? 'justify-start' : 'justify-end'}`}>
+        <div class={`fixed inset-0 z-dialog flex ${side() === 'left' ? 'justify-start' : 'justify-end'}`}>
           <button
             type="button"
             tabIndex={-1}
@@ -202,7 +203,7 @@ export const Drawer: Component<DrawerProps> = props => {
             tabIndex={-1}
             aria-modal="true"
             aria-label={props.title || 'Drawer'}
-            class={`relative z-10 h-full w-full ${widthClass()} glass-float flex flex-col shadow-2xl ${
+            class={`relative z-raised h-full w-full ${widthClass()} glass-float flex flex-col shadow-2xl ${
               side() === 'left'
                 ? 'border-r border-glass-border-hover animate-drawer-slide-in-left'
                 : 'border-l border-glass-border-hover animate-drawer-slide-in-right'
@@ -272,7 +273,7 @@ export const Tooltip: Component<TooltipProps> = props => {
   const [pinned, setPinned] = createSignal(false)
   const [posStyle, setPosStyle] = createSignal<Record<string, string>>({
     position: 'fixed',
-    'z-index': '140',
+    'z-index': String(zIndex.tooltip),
     left: '0px',
     top: '0px',
   })
@@ -316,7 +317,7 @@ export const Tooltip: Component<TooltipProps> = props => {
     const tipW = tipRect?.width ?? 0
     const tipH = tipRect?.height ?? 0
     const gap = 8
-    const margin = 8
+    const margin = OVERLAY_MARGIN
     const vw = window.innerWidth
     const vh = window.innerHeight
     const maxW = Math.max(0, vw - margin * 2)
@@ -361,7 +362,7 @@ export const Tooltip: Component<TooltipProps> = props => {
 
     setPosStyle({
       position: 'fixed',
-      'z-index': '140',
+      'z-index': String(zIndex.tooltip),
       left: `${clampedLeft}px`,
       top: `${clampedTop}px`,
       'max-width': `${maxW}px`,
@@ -489,7 +490,7 @@ export const Tooltip: Component<TooltipProps> = props => {
             ref={tooltipRef}
             role="tooltip"
             style={posStyle()}
-            class="pointer-events-none w-max max-w-64 rounded-lg border border-glass-border-hover glass-float px-2.5 py-1.5 text-[11px] leading-snug text-foreground shadow-lg animate-fade-in"
+            class="pointer-events-none w-max max-w-64 rounded-lg border border-glass-border-hover glass-float px-2.5 py-1.5 text-2xs leading-snug text-foreground shadow-lg animate-fade-in"
           >
             {props.content}
           </span>
@@ -540,8 +541,8 @@ function computeMenuStyle(
   align: 'left' | 'right' = 'left',
   measured?: { width?: number; height?: number },
 ): Record<string, string> {
-  const margin = 8
-  const minWidth = 200
+  const margin = OVERLAY_MARGIN
+  const minWidth = MENU_MIN_WIDTH
   const vw = window.innerWidth
   const vh = window.innerHeight
   const maxW = Math.max(0, vw - margin * 2)
@@ -557,15 +558,15 @@ function computeMenuStyle(
 
   return {
     position: 'fixed',
-    'z-index': '115',
+    'z-index': String(zIndex.menu),
     'min-width': `${Math.min(minWidth, maxW)}px`,
     'max-width': `${maxW}px`,
-    'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
+    'max-height': `${Math.max(OVERLAY_MIN_HEIGHT, placeUp ? spaceAbove : spaceBelow)}px`,
     left: `${left}px`,
     // When neither side has 120px of room, shift the anchor so the floor-sized panel stays on-screen.
     ...(placeUp
-      ? { bottom: `${Math.min(vh - topAnchor, Math.max(margin, vh - margin - 120))}px` }
-      : { top: `${Math.min(bottomAnchor, Math.max(margin, vh - margin - 120))}px` }),
+      ? { bottom: `${Math.min(vh - topAnchor, Math.max(margin, vh - margin - OVERLAY_MIN_HEIGHT))}px` }
+      : { top: `${Math.min(bottomAnchor, Math.max(margin, vh - margin - OVERLAY_MIN_HEIGHT))}px` }),
   }
 }
 
@@ -678,7 +679,7 @@ const MenuPanel: Component<{
                 <span class="truncate font-medium">{item.label}</span>
               </span>
               <Show when={item.shortcut}>
-                <span class="font-mono text-[10px] text-faint shrink-0">{item.shortcut}</span>
+                <span class="font-mono text-3xs text-faint shrink-0">{item.shortcut}</span>
               </Show>
             </button>
           </Show>
@@ -857,7 +858,7 @@ export const Popover: Component<PopoverProps> = props => {
     if (!rootRef) return
     const rect = rootRef.getBoundingClientRect()
     const panelRect = panelRef?.isConnected ? panelRef.getBoundingClientRect() : undefined
-    const margin = 8
+    const margin = OVERLAY_MARGIN
     const maxW = Math.max(0, window.innerWidth - margin * 2)
     const numericWidth = typeof props.width === 'number'
       ? props.width
@@ -880,14 +881,14 @@ export const Popover: Component<PopoverProps> = props => {
 
     setPopStyle({
       position: 'fixed',
-      'z-index': '112',
+      'z-index': String(zIndex.popover),
       width: typeof props.width === 'string' ? props.width : `${width}px`,
       'max-width': `${maxW}px`,
-      'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
+      'max-height': `${Math.max(OVERLAY_MIN_HEIGHT, placeUp ? spaceAbove : spaceBelow)}px`,
       left: `${left}px`,
       ...(placeUp
-        ? { bottom: `${Math.min(window.innerHeight - topAnchor, Math.max(margin, window.innerHeight - margin - 120))}px` }
-        : { top: `${Math.min(bottomAnchor, Math.max(margin, window.innerHeight - margin - 120))}px` }),
+        ? { bottom: `${Math.min(window.innerHeight - topAnchor, Math.max(margin, window.innerHeight - margin - OVERLAY_MIN_HEIGHT))}px` }
+        : { top: `${Math.min(bottomAnchor, Math.max(margin, window.innerHeight - margin - OVERLAY_MIN_HEIGHT))}px` }),
     })
   }
 

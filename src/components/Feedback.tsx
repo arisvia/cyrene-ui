@@ -28,7 +28,7 @@ export const Badge: Component<BadgeProps> = props => {
     gray: 'text-muted bg-surface-inset border-subtle',
   }
   return (
-    <span class={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${tones[props.tone ?? 'gray']} ${props.class ?? ''}`}>
+    <span class={`inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium border ${tones[props.tone ?? 'gray']} ${props.class ?? ''}`}>
       {props.children}
     </span>
   )
@@ -178,7 +178,7 @@ export function Toaster() {
   }
 
   return (
-    <div class="fixed top-4 right-4 z-130 w-[calc(100%-2rem)] max-w-sm pointer-events-none flex flex-col gap-2.5" role="status" aria-live="polite">
+    <div class="fixed top-4 right-4 z-toast w-[calc(100%-2rem)] max-w-sm pointer-events-none flex flex-col gap-2.5" role="status" aria-live="polite">
       <For each={toasts()}>
         {toastItem => {
           const style = () => kindStyles[toastItem.kind] || kindStyles.info
@@ -378,7 +378,7 @@ export const Progress: Component<ProgressProps> = props => {
         <div class="flex items-center justify-between text-xs">
           <span class="font-medium text-muted truncate">{props.label ?? ''}</span>
           <Show when={props.showValue && !props.indeterminate}>
-            <span class="font-mono text-[11px] text-foreground tabular-nums">{Math.round(pct())}%</span>
+            <span class="font-mono text-2xs text-foreground tabular-nums">{Math.round(pct())}%</span>
           </Show>
         </div>
       </Show>
@@ -463,7 +463,7 @@ export const CircularProgress: Component<CircularProgressProps> = props => {
         />
       </svg>
       <Show when={props.showValue !== false}>
-        <span class="absolute font-mono text-[11px] font-semibold text-foreground tabular-nums">
+        <span class="absolute font-mono text-2xs font-semibold text-foreground tabular-nums">
           {Math.round(pct())}%
         </span>
       </Show>

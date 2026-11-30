@@ -215,7 +215,7 @@ export const AppShell: Component<AppShellProps> = props => {
               <Show when={!isCollapsed()}>
                 <span class="flex-1 min-w-0 truncate">{item.label}</span>
                 <Show when={item.badge !== undefined}>
-                  <span class="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
+                  <span class="shrink-0 text-3xs font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
                     {item.badge}
                   </span>
                 </Show>
@@ -286,7 +286,7 @@ export const AppShell: Component<AppShellProps> = props => {
           return (
             <>
               <Show when={showGroup()}>
-                <div class="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                <div class="px-3 pt-3 pb-1 text-3xs font-semibold uppercase tracking-wider text-faint select-none">
                   {item.group}
                 </div>
               </Show>
@@ -318,7 +318,7 @@ export const AppShell: Component<AppShellProps> = props => {
 
       {/* Desktop Sidebar */}
       <aside
-        class={`${bp().desktopSidebar} flex-col shrink-0 ${isContentScroll() ? 'h-full' : 'sticky top-0 h-screen'} app-sidebar z-30 transition-[width] duration-200 ease-(--ease-out-expo) ${
+        class={`${bp().desktopSidebar} flex-col shrink-0 ${isContentScroll() ? 'h-full' : 'sticky top-0 h-screen'} app-sidebar z-shell transition-[width] duration-200 ease-(--ease-out-expo) ${
           isCollapsed() ? 'w-16' : 'w-(--sidebar-w)'
         }`}
       >
@@ -352,7 +352,7 @@ export const AppShell: Component<AppShellProps> = props => {
       </aside>
 
       {/* Mobile Header */}
-      <header class={`${bp().mobileHeader} shrink-0 sticky top-0 z-30 glass-sticky border-b border-glass-border px-4 py-2.5 flex items-center justify-between gap-3`}>
+      <header class={`${bp().mobileHeader} shrink-0 sticky top-0 z-shell glass-sticky border-b border-glass-border px-4 py-2.5 flex items-center justify-between gap-3`}>
         <div class="flex items-center gap-2.5 min-w-0">
           <IconButton
             size="sm"
@@ -384,12 +384,12 @@ export const AppShell: Component<AppShellProps> = props => {
       {/* Main Content */}
       <main
         ref={mainRef}
-        class={`relative z-10 flex-1 min-w-0 ${isContentScroll() ? 'min-h-0 overflow-y-auto' : ''} ${props.contentClass ?? 'p-4 sm:p-6'}`}
+        class={`relative z-raised flex-1 min-w-0 ${isContentScroll() ? 'min-h-0 overflow-y-auto' : ''} ${props.contentClass ?? 'p-4 sm:p-6'}`}
       >
         <Show when={props.topBar}>
           <div
             class={`${bp().desktopTopBar} items-center justify-end gap-2 mb-4 ${
-              props.stickyTopBar ? 'sticky top-3 z-20 rounded-2xl glass-sticky px-4 py-2.5' : ''
+              props.stickyTopBar ? 'sticky top-3 z-sticky rounded-2xl glass-sticky px-4 py-2.5' : ''
             } ${props.topBarClass ?? ''}`}
           >
             {props.topBar}

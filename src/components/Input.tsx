@@ -224,7 +224,7 @@ export const Textarea: Component<TextareaProps> = props => {
       />
       <Show when={props.showCount}>
         <div
-          class={`flex justify-end text-[11px] font-mono tabular-nums ${
+          class={`flex justify-end text-2xs font-mono tabular-nums ${
             props.maxLength !== undefined && len() >= props.maxLength ? 'text-danger' : 'text-faint'
           }`}
         >
@@ -274,13 +274,13 @@ export const FormField: Component<FormFieldProps> = props => {
         when={props.error}
         fallback={
           <Show when={props.hint}>
-            <span id={describedBy()} class="block text-[11px] text-faint leading-relaxed">
+            <span id={describedBy()} class="block text-2xs text-faint leading-relaxed">
               {props.hint}
             </span>
           </Show>
         }
       >
-        <span id={describedBy()} role="alert" class="block text-[11px] text-danger leading-relaxed">
+        <span id={describedBy()} role="alert" class="block text-2xs text-danger leading-relaxed">
           {props.error}
         </span>
       </Show>

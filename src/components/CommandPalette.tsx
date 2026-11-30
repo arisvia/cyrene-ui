@@ -160,7 +160,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
   return (
     <Show when={props.open}>
       <Portal>
-        <div class="fixed inset-0 z-125 flex items-start justify-center pt-[14vh] px-4">
+        <div class="fixed inset-0 z-palette flex items-start justify-center pt-(--palette-offset) px-4">
           <button
             type="button"
             tabIndex={-1}
@@ -173,7 +173,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
             role="dialog"
             aria-modal="true"
             aria-label={props.placeholder ?? messages().commandPlaceholder}
-            class={`relative z-10 w-full max-w-xl rounded-2xl glass-float overflow-hidden shadow-2xl animate-scale-in flex flex-col max-h-[70dvh] ${props.class ?? ''}`}
+            class={`relative z-raised w-full max-w-xl rounded-2xl glass-float overflow-hidden shadow-2xl animate-scale-in flex flex-col max-h-(--palette-max-height) ${props.class ?? ''}`}
           >
             <div class="flex items-center gap-2.5 px-4 py-3 border-b border-subtle/60">
               <IconSearch size={16} class="text-faint shrink-0" />
@@ -209,7 +209,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
                     return (
                       <>
                         <Show when={showGroup()}>
-                          <div class="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                          <div class="px-3 pt-2 pb-1 text-3xs font-semibold uppercase tracking-wider text-faint select-none">
                             {item.group}
                           </div>
                         </Show>
@@ -232,7 +232,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
                             <div class="min-w-0 flex-1">
                               <div class="text-xs sm:text-sm font-medium truncate">{item.label}</div>
                               <Show when={item.description}>
-                                <div class="text-[11px] text-faint truncate">{item.description}</div>
+                                <div class="text-2xs text-faint truncate">{item.description}</div>
                               </Show>
                             </div>
                           </div>
@@ -247,7 +247,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
               </Show>
             </div>
 
-            <div class="shrink-0 flex items-center justify-between px-4 py-2 border-t border-subtle/50 bg-surface-inset/50 text-[11px] text-faint">
+            <div class="shrink-0 flex items-center justify-between px-4 py-2 border-t border-subtle/50 bg-surface-inset/50 text-2xs text-faint">
               <div class="flex items-center gap-3">
                 <span class="inline-flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd></span>
                 <span class="inline-flex items-center gap-1"><Kbd>Enter</Kbd></span>

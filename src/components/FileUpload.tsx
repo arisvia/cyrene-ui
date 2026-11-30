@@ -119,7 +119,7 @@ export const FileUpload: Component<FileUploadProps> = props => {
                 <div class="text-xs font-semibold text-foreground">
                   {props.placeholder ?? messages().dragOrClickFile}
                 </div>
-                <div class="text-[11px] text-faint">
+                <div class="text-2xs text-faint">
                   {props.hint ?? (props.accept ? `${messages().supportedFormats}: ${props.accept}` : '')}
                 </div>
               </div>
@@ -133,7 +133,7 @@ export const FileUpload: Component<FileUploadProps> = props => {
               </div>
               <div class="min-w-0">
                 <div class="text-xs font-semibold text-foreground truncate">{props.value!.name}</div>
-                <div class="text-[11px] text-faint font-mono mt-0.5">{formatBytes(props.value!.size)}</div>
+                <div class="text-2xs text-faint font-mono mt-0.5">{formatBytes(props.value!.size)}</div>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">

@@ -4,6 +4,7 @@ import { useUILocale } from '../locale'
 import { IconCheck, IconClipboard } from '../icons'
 import { controlSizes, type ControlSize } from './types'
 import { Spinner } from './Feedback'
+import { COPY_RESET_MS } from '../lib/tokens'
 
 const buttonBase =
   'ui-control inline-flex items-center justify-center border font-medium leading-none [&>svg]:block [&>svg]:shrink-0 select-none whitespace-nowrap shrink-0 disabled:opacity-50 disabled:pointer-events-none cursor-pointer rounded-control'
@@ -125,7 +126,7 @@ export const CopyButton: Component<CopyButtonProps> = props => {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       if (!disposed) setCopied(false)
-    }, props.resetAfterMs ?? 1800)
+    }, props.resetAfterMs ?? COPY_RESET_MS)
   }
 
   const labelText = () => (copied() ? (props.copiedLabel ?? messages().copied) : (props.label ?? messages().copy))
@@ -171,7 +172,7 @@ export const CopyButton: Component<CopyButtonProps> = props => {
 
 export const Kbd: Component<{ children?: JSX.Element; class?: string }> = props => (
   <kbd
-    class={`inline-flex items-center justify-center px-1.5 py-0.5 min-w-5 rounded-md border border-subtle bg-surface-inset font-mono text-[10px] font-medium text-muted leading-none shadow-2xs select-none ${props.class ?? ''}`}
+    class={`inline-flex items-center justify-center px-1.5 py-0.5 min-w-5 rounded-md border border-subtle bg-surface-inset font-mono text-3xs font-medium text-muted leading-none shadow-2xs select-none ${props.class ?? ''}`}
   >
     {props.children}
   </kbd>

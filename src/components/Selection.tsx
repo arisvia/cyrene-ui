@@ -19,6 +19,7 @@ import { pushEscapeHandler } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconCheck, IconChevronDown, IconClose, IconMinus } from '../icons'
 import { controlSizes, type ControlSize } from './types'
+import { OVERLAY_MARGIN, SELECT_MIN_WIDTH, SELECT_MAX_WIDTH, zIndex } from '../lib/tokens'
 
 export interface SelectOption {
   value: string
@@ -83,9 +84,9 @@ function createTypeaheadState() {
 }
 
 function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Record<string, string> {
-  const margin = 8
-  const maxWidth = Math.max(0, Math.min(520, window.innerWidth - margin * 2))
-  const width = Math.min(Math.max(rect.width, 240), maxWidth)
+  const margin = OVERLAY_MARGIN
+  const maxWidth = Math.max(0, Math.min(SELECT_MAX_WIDTH, window.innerWidth - margin * 2))
+  const width = Math.min(Math.max(rect.width, SELECT_MIN_WIDTH), maxWidth)
   const desiredLeft = align === 'right' ? rect.right - width : rect.left
   const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
   const bottomAnchor = Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - margin))
@@ -96,7 +97,7 @@ function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Recor
 
   return {
     position: 'fixed',
-    'z-index': '110',
+    'z-index': String(zIndex.select),
     width: `${width}px`,
     'min-width': `${width}px`,
     'max-width': `${maxWidth}px`,
@@ -391,7 +392,7 @@ export const Select: Component<SelectProps> = props => {
           class="flex-1 min-w-0 flex items-center gap-1.5 text-left bg-transparent border-none p-0 outline-none cursor-pointer disabled:cursor-not-allowed"
         >
           <Show when={selectedOption()?.badge}>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/50">
+            <span class="text-3xs font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/50">
               {selectedOption()!.badge}
             </span>
           </Show>
@@ -465,7 +466,7 @@ export const Select: Component<SelectProps> = props => {
                   return (
                     <>
                       <Show when={showGroup()}>
-                        <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                        <div class="px-2.5 pt-2 pb-1 text-3xs font-semibold uppercase tracking-wider text-faint select-none">
                           {o.group}
                         </div>
                       </Show>
@@ -489,14 +490,14 @@ export const Select: Component<SelectProps> = props => {
                         <div class="min-w-0 flex-1 flex flex-col py-0.5">
                           <div class="flex items-center gap-1.5 min-w-0">
                             <Show when={o.badge}>
-                              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                              <span class="text-3xs font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
                                 {o.badge}
                               </span>
                             </Show>
                             <span class="truncate font-medium text-xs">{o.label}</span>
                           </div>
                           <Show when={o.description}>
-                            <span class="text-[10px] font-mono text-faint truncate mt-0.5">{o.description}</span>
+                            <span class="text-3xs font-mono text-faint truncate mt-0.5">{o.description}</span>
                           </Show>
                         </div>
                         <Show when={selected()}>
@@ -508,7 +509,7 @@ export const Select: Component<SelectProps> = props => {
                 }}
               </For>
               <Show when={displayLimit() < filteredOptions().length}>
-                <div class="px-2 py-1.5 text-center text-[10px] text-faint border-t border-subtle/30">
+                <div class="px-2 py-1.5 text-center text-3xs text-faint border-t border-subtle/30">
                   {messages().showingOptions(visibleOptions().length, filteredOptions().length)}
                 </div>
               </Show>
@@ -634,7 +635,7 @@ export const Checkbox: Component<CheckboxProps> = props => {
           onChange={e => props.onChange?.(e.currentTarget.checked)}
         />
         <div
-          class={`w-4 h-4 rounded-[5px] border transition-[background-color,border-color,box-shadow] duration-200 flex items-center justify-center shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 ${
+          class={`w-4 h-4 rounded-chip border transition-[background-color,border-color,box-shadow] duration-200 flex items-center justify-center shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 ${
             activeVisual()
               ? 'bg-accent border-accent text-on-accent'
               : 'border-control-border bg-control group-hover:border-glass-border-hover group-hover:bg-hover'
@@ -658,7 +659,7 @@ export const Checkbox: Component<CheckboxProps> = props => {
             <div class="font-medium text-foreground group-hover:text-accent transition-colors">{props.label}</div>
           </Show>
           <Show when={props.description}>
-            <div class="text-[11px] text-faint mt-0.5">{props.description}</div>
+            <div class="text-2xs text-faint mt-0.5">{props.description}</div>
           </Show>
           {props.children}
         </div>
@@ -831,7 +832,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
                     selectByTarget(idx(), 'last')
                   }
                 }}
-                class={`relative z-10 ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                class={`relative z-raised ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   props.block ? 'flex-1 min-w-0' : ''
                 } ${sizeClass()} ${
                   isActive()
@@ -901,7 +902,7 @@ export const Slider: Component<SliderProps> = props => {
           <Show when={props.label}>
             <span class="font-medium text-muted">{props.label}</span>
           </Show>
-          <span class="font-mono text-[11px] font-semibold text-foreground px-2 py-0.5 rounded-md bg-hover border border-subtle/50 shadow-2xs">
+          <span class="font-mono text-2xs font-semibold text-foreground px-2 py-0.5 rounded-md bg-hover border border-subtle/50 shadow-2xs">
             {props.valueDisplay ?? `${props.value}${props.unit ?? ''}`}
           </span>
         </div>
@@ -931,11 +932,11 @@ export const Slider: Component<SliderProps> = props => {
           onChange={e => {
             commitChange(Number(e.currentTarget.value), 'change')
           }}
-          class="relative w-full z-10 appearance-none bg-transparent [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent [&::-moz-range-progress]:bg-transparent focus-visible:ring-2 focus-visible:ring-accent/30 rounded-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          class="relative w-full z-raised appearance-none bg-transparent [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent [&::-moz-range-progress]:bg-transparent focus-visible:ring-2 focus-visible:ring-accent/30 rounded-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
         />
       </div>
       <Show when={props.hint}>
-        <p class="text-[11px] text-faint leading-relaxed">{props.hint}</p>
+        <p class="text-2xs text-faint leading-relaxed">{props.hint}</p>
       </Show>
     </div>
   )
@@ -1021,7 +1022,7 @@ export function RadioGroup<T extends string = string>(props: RadioGroupProps<T>)
                   {opt.label}
                 </span>
                 <Show when={opt.description}>
-                  <span class="block text-[11px] text-faint mt-0.5">{opt.description}</span>
+                  <span class="block text-2xs text-faint mt-0.5">{opt.description}</span>
                 </Show>
               </span>
             </label>
@@ -1374,7 +1375,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         <div class="flex-1 min-w-0 flex items-center flex-wrap gap-1">
           <For each={selectedOptions().slice(0, maxTags())}>
             {opt => (
-              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-[11px] font-medium text-foreground max-w-36">
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-2xs font-medium text-foreground max-w-36">
                 <span class="truncate">{opt.label}</span>
                 <Show when={!props.disabled}>
                   <button
@@ -1394,7 +1395,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
             )}
           </For>
           <Show when={selectedOptions().length > maxTags()}>
-            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-accent/15 text-accent font-medium">
+            <span class="text-2xs font-mono px-1.5 py-0.5 rounded-md bg-accent/15 text-accent font-medium">
               +{selectedOptions().length - maxTags()}
             </span>
           </Show>
@@ -1492,7 +1493,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                   return (
                     <>
                       <Show when={showGroup()}>
-                        <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-faint select-none">
+                        <div class="px-2.5 pt-2 pb-1 text-3xs font-semibold uppercase tracking-wider text-faint select-none">
                           {o.group}
                         </div>
                       </Show>
@@ -1515,7 +1516,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                       >
                         <div class="flex items-center gap-2 min-w-0 flex-1">
                           <span
-                            class={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
+                            class={`w-3.5 h-3.5 rounded-box border flex items-center justify-center shrink-0 transition-colors ${
                               selected() ? 'bg-accent border-accent text-on-accent' : 'border-control-border bg-control'
                             }`}
                           >
@@ -1526,7 +1527,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                           <span class="truncate">{o.label}</span>
                         </div>
                         <Show when={o.badge}>
-                          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                          <span class="text-3xs font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
                             {o.badge}
                           </span>
                         </Show>

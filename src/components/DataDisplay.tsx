@@ -144,7 +144,7 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
       class={`w-full overflow-x-auto ${props.maxHeight ? 'overflow-y-auto' : ''} rounded-card glass-card ${props.class ?? ''}`}
     >
       <table class="w-full border-collapse text-xs">
-        <thead class={props.stickyHeader ? 'sticky top-0 z-10 bg-surface/95 backdrop-blur-md' : undefined}>
+        <thead class={props.stickyHeader ? 'sticky top-0 z-raised bg-surface/95 backdrop-blur-md' : undefined}>
           <tr class="border-b border-subtle bg-surface-inset/60 text-faint">
             <For each={props.columns}>
               {col => {
@@ -257,7 +257,7 @@ export const CodeBlock: Component<CodeBlockProps> = props => (
             <span class="text-xs font-medium text-foreground truncate">{props.title}</span>
           </Show>
           <Show when={props.language}>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted border border-subtle/50 uppercase">
+            <span class="text-3xs font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted border border-subtle/50 uppercase">
               {props.language}
             </span>
           </Show>
@@ -339,7 +339,7 @@ export const Accordion: Component<AccordionProps> = props => {
                   <div class="min-w-0 flex-1">
                     <div class="text-xs sm:text-sm font-medium text-foreground truncate">{item.title}</div>
                     <Show when={item.subtitle}>
-                      <div class="text-[11px] text-faint truncate mt-0.5">{item.subtitle}</div>
+                      <div class="text-2xs text-faint truncate mt-0.5">{item.subtitle}</div>
                     </Show>
                   </div>
                 </div>

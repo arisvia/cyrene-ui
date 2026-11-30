@@ -14,6 +14,7 @@ import { hasActiveSaveBar, registerActiveSaveBar } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconCheck, IconChevronLeft, IconChevronRight, IconChevronUp } from '../icons'
 import { Button, IconButton } from './Button'
+import { duration } from '../lib/tokens'
 
 export interface BackToTopProps {
   threshold?: number
@@ -37,7 +38,7 @@ export const BackToTop: Component<BackToTopProps> = props => {
   return (
     <Show when={visible()}>
       <div
-        class={`fixed right-6 z-30 animate-fade-in pointer-events-auto transition-[bottom] duration-200 ${
+        class={`fixed right-6 z-shell animate-fade-in pointer-events-auto transition-[bottom] duration-200 ${
           hasActiveSaveBar() ? 'bottom-22' : 'bottom-6'
         } ${props.class ?? ''}`}
       >
@@ -90,7 +91,7 @@ export const SaveBar: Component<SaveBarProps> = props => {
 
   return (
     <Show when={props.show}>
-      <div class={`fixed bottom-6 inset-x-0 z-40 flex justify-center pointer-events-none px-4 ${props.class ?? ''}`}>
+      <div class={`fixed bottom-6 inset-x-0 z-savebar flex justify-center pointer-events-none px-4 ${props.class ?? ''}`}>
         <div class="pointer-events-auto flex items-center justify-between sm:justify-start gap-3.5 px-4 py-2.5 rounded-2xl glass-float border border-accent/40 shadow-2xl backdrop-blur-xl animate-slide-up max-w-lg w-full sm:w-auto">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="w-2 h-2 rounded-full bg-warning animate-pulse shrink-0" />
@@ -119,7 +120,7 @@ export const SaveBar: Component<SaveBarProps> = props => {
             >
               <IconCheck size={14} />
               <span>{props.saveLabel ?? messages().saveChanges}</span>
-              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1 py-0.5 rounded bg-current/15 text-on-accent leading-none">
+              <kbd class="hidden sm:inline-block text-3xs font-mono px-1 py-0.5 rounded bg-current/15 text-on-accent leading-none">
                 Ctrl+S
               </kbd>
             </Button>
@@ -182,7 +183,7 @@ export function TabTransition<T extends string = string>(props: TabTransitionPro
       setOutgoingSnapshot(null)
       setIsTransitioning(false)
       timer = undefined
-    }, 160)
+    }, duration.fast)
   }))
 
   onCleanup(() => {
@@ -335,7 +336,7 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
               </Show>
               <span>{item.label}</span>
               <Show when={item.badge !== undefined}>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
+                <span class="text-3xs font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
                   {item.badge}
                 </span>
               </Show>

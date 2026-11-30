@@ -148,7 +148,7 @@ export const ModalHost: Component = () => {
     <Show when={active()} keyed>
       {item => (
         <Portal>
-          <div class="fixed inset-0 z-120 flex items-center justify-center p-4">
+          <div class="fixed inset-0 z-modal-host flex items-center justify-center p-4">
             <button
               type="button"
               tabIndex={-1}
