@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSignal } from 'solid-js'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
-import { Divider, Tabs } from '../../index'
+import { Tabs } from '../../index'
 
 afterEach(() => {
   cleanup()
