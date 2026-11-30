@@ -1073,7 +1073,7 @@ export const TagInput: Component<TagInputProps> = props => {
           id={effectiveId()}
           type="text"
           value={draft()}
-          disabled={props.disabled || (props.maxTags !== undefined && props.values.length >= props.maxTags)}
+          disabled={props.disabled}
           aria-invalid={effectiveInvalid() || undefined}
           aria-describedby={effectiveDescribedBy()}
           placeholder={props.placeholder ?? messages().addTagPlaceholder}

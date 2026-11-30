@@ -14,6 +14,7 @@
 - **表单控件（二）**：`MultiSelect` 支持 Tab 关闭浮层，清空全部/移除芯片后焦点回到触发器，不再遗留孤儿菜单或把焦点丢到 body。
 - **表单控件（三）**：`Slider` 区分 input/change 双路径去重——同一手势的尾部 change 不再重复通知，受控值被父级拒绝/重置后再次拖动同一值可重新触发 `onChange`。
 - **表单控件（四）**：`RadioGroup`/`Segmented` 接入 `FormField` 上下文（id/aria-describedby/aria-invalid），标签点击与读屏关联生效。
+- **表单控件（五）**：`TagInput` 达到 `maxTags` 不再禁用输入框，保留 Backspace 删除路径（新增仍由 addTags 上限拦截）。
 
 ## [0.2.0] - 2026-11-30
 
