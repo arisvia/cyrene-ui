@@ -4,6 +4,21 @@ import { useUILocale } from '../locale'
 import { IconClose, IconFile, IconImage, IconUpload } from '../icons'
 import { Button, IconButton } from './Button'
 
+/** Mirrors the native input `accept` semantics for the drag-and-drop path. */
+function fileMatchesAccept(file: File, accept?: string): boolean {
+  if (!accept) return true
+  const tokens = accept.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)
+  if (tokens.length === 0) return true
+  const name = file.name.toLowerCase()
+  const type = file.type.toLowerCase()
+  return tokens.some(token => {
+    if (token === '*/*') return true
+    if (token.startsWith('.')) return name.endsWith(token)
+    if (token.endsWith('/*')) return type.startsWith(token.slice(0, -1))
+    return type === token
+  })
+}
+
 export interface FileUploadProps {
   accept?: string
   value?: File | null
@@ -23,6 +38,7 @@ export const FileUpload: Component<FileUploadProps> = props => {
 
   function handleFile(f?: File) {
     if (props.disabled || !f) return
+    if (!fileMatchesAccept(f, props.accept)) return
     props.onChange?.(f)
   }
 
@@ -78,7 +94,10 @@ export const FileUpload: Component<FileUploadProps> = props => {
                 e.preventDefault()
                 if (!props.disabled) setDragOver(true)
               }}
-              onDragLeave={() => setDragOver(false)}
+              onDragLeave={e => {
+                if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+                setDragOver(false)
+              }}
               onDrop={e => {
                 e.preventDefault()
                 setDragOver(false)

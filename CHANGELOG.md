@@ -15,6 +15,7 @@
 - **表单控件（三）**：`Slider` 区分 input/change 双路径去重——同一手势的尾部 change 不再重复通知，受控值被父级拒绝/重置后再次拖动同一值可重新触发 `onChange`。
 - **表单控件（四）**：`RadioGroup`/`Segmented` 接入 `FormField` 上下文（id/aria-describedby/aria-invalid），标签点击与读屏关联生效。
 - **表单控件（五）**：`TagInput` 达到 `maxTags` 不再禁用输入框，保留 Backspace 删除路径（新增仍由 addTags 上限拦截）。
+- **文件上传**：拖拽路径执行 `accept` 过滤（含 `*/*` 通配与 MIME 前缀），dragleave 对子元素豁免防高亮闪烁。
 
 ## [0.2.0] - 2026-11-30
 
