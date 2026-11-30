@@ -1233,7 +1233,9 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
       if (!open() || isComposingEvent(e)) return
       if (props.disabled || (!rootRef?.contains(document.activeElement) && !popoverRef?.contains(document.activeElement))) return
       const opts = filteredOptions()
-      if (e.key === 'ArrowDown') {
+      if (e.key === 'Tab') {
+        closeAndFocus()
+      } else if (e.key === 'ArrowDown') {
         e.preventDefault()
         const next = findNextEnabledIndex(opts, activeIndex(), 1)
         if (next >= 0) setActiveIndex(next)
@@ -1304,6 +1306,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                     onClick={e => {
                       e.stopPropagation()
                       toggleValue(opt.value)
+                      triggerRef?.focus()
                     }}
                     class="text-faint hover:text-danger transition-colors cursor-pointer"
                   >
@@ -1356,6 +1359,8 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
               onClick={e => {
                 e.stopPropagation()
                 props.onChange([])
+                closeMenu()
+                triggerRef?.focus()
               }}
               class="p-0.5 rounded text-faint hover:text-foreground hover:bg-hover transition-colors cursor-pointer"
             >
