@@ -110,7 +110,7 @@ export const SaveBar: Component<SaveBarProps> = props => {
             >
               <IconCheck size={14} />
               <span>{props.saveLabel ?? messages().saveChanges}</span>
-              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1 py-0.2 rounded bg-current/15 text-on-accent leading-none">
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1 py-0.5 rounded bg-current/15 text-on-accent leading-none">
                 Ctrl+S
               </kbd>
             </Button>
@@ -151,7 +151,12 @@ export function TabTransition<T extends string = string>(props: TabTransitionPro
     }
 
     const clone = incomingRef?.cloneNode(true) as HTMLElement | undefined
-    clone?.classList.remove('animate-tab-slide-in-right', 'animate-tab-slide-in-left')
+    if (clone) {
+      clone.classList.remove('animate-tab-slide-in-right', 'animate-tab-slide-in-left')
+      clone.removeAttribute('id')
+      clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'))
+      clone.querySelectorAll('input[type="radio"][name]').forEach(el => el.removeAttribute('name'))
+    }
 
     let dir: 'forward' | 'backward' = 'forward'
     if (props.order && props.order.length > 0) {
@@ -239,6 +244,7 @@ export interface TabsProps<T extends string = string> {
 export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Element {
   const isPill = () => props.variant === 'pill'
   const isMd = () => props.size === 'md'
+  const tabMap = new Map<T, HTMLButtonElement>()
 
   function moveFocus(currentIdx: number, delta: number) {
     const enabled = props.items
@@ -248,7 +254,12 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
     const pos = enabled.indexOf(currentIdx)
     const nextIdx = enabled[(pos + delta + enabled.length) % enabled.length]
     const nextItem = props.items[nextIdx]
-    if (nextItem) props.onChange(nextItem.value)
+    if (nextItem) {
+      props.onChange(nextItem.value)
+      const nextBtn = tabMap.get(nextItem.value)
+      nextBtn?.focus()
+      nextBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }
   }
 
   return (
@@ -262,9 +273,17 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
     >
       <For each={props.items}>
         {(item, idx) => {
+          let btnEl: HTMLButtonElement | undefined
+          onCleanup(() => {
+            if (btnEl && tabMap.get(item.value) === btnEl) tabMap.delete(item.value)
+          })
           const active = () => props.value === item.value
           return (
             <button
+              ref={el => {
+                btnEl = el
+                tabMap.set(item.value, el)
+              }}
               type="button"
               role="tab"
               aria-selected={active()}
@@ -296,7 +315,7 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
               </Show>
               <span>{item.label}</span>
               <Show when={item.badge !== undefined}>
-                <span class="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-surface-inset text-muted border border-subtle/50">
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
                   {item.badge}
                 </span>
               </Show>

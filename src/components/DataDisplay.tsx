@@ -1,4 +1,4 @@
-import { type Component, type JSX, For, Show, createSignal } from 'solid-js'
+import { type Accessor, type Component, type JSX, type Setter, For, Show, createMemo, createSignal, untrack } from 'solid-js'
 import { useUILocale } from '../locale'
 import { IconArrowUpDown, IconChevronDown, IconChevronUp } from '../icons'
 import { CopyButton } from './Button'
@@ -28,6 +28,14 @@ export interface TableProps<T> {
   class?: string
 }
 
+interface KeyedRow<T> {
+  key: string | number
+  row: Accessor<T>
+  setRow: Setter<T>
+  index: Accessor<number>
+  setIndex: Setter<number>
+}
+
 export function Table<T>(props: TableProps<T>): JSX.Element {
   const { messages } = useUILocale()
   const pad = () => (props.compact ? 'px-3 py-2' : 'px-4 py-3')
@@ -37,6 +45,66 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
     if (align === 'center') return 'text-center'
     return 'text-left'
   }
+
+  const keyedEntries = createMemo<KeyedRow<T>[]>(prev => {
+    const kf = props.keyField
+    if (!kf) return []
+    const prevMap = new Map((prev ?? []).map(e => [e.key, e]))
+    const nextEntries: KeyedRow<T>[] = []
+    const seen = new Set<string | number>()
+    props.data.forEach((item, idx) => {
+      let key = typeof kf === 'function' ? kf(item, idx) : (item[kf] as string | number)
+      if (seen.has(key)) key = `${String(key)}#${idx}`
+      seen.add(key)
+      const existing = prevMap.get(key)
+      if (existing) {
+        untrack(() => {
+          existing.setRow(() => item)
+          existing.setIndex(idx)
+        })
+        nextEntries.push(existing)
+      } else {
+        const [row, setRow] = createSignal<T>(item)
+        const [index, setIndex] = createSignal<number>(idx)
+        nextEntries.push({ key, row, setRow, index, setIndex })
+      }
+    })
+    return nextEntries
+  })
+
+  const isInteractiveTarget = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    Boolean(target.closest('button, a[href], input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"]'))
+
+  const renderRow = (getRow: () => T, getIdx: () => number) => (
+    <tr
+      tabIndex={props.onRowClick ? 0 : undefined}
+      onClick={e => {
+        if (!props.onRowClick || isInteractiveTarget(e.target)) return
+        props.onRowClick(getRow())
+      }}
+      onKeyDown={e => {
+        if (!props.onRowClick || e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          props.onRowClick(getRow())
+        }
+      }}
+      class={`transition-colors ${
+        props.onRowClick
+          ? 'hover:bg-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40'
+          : 'hover:bg-hover/50'
+      }`}
+    >
+      <For each={props.columns}>
+        {col => (
+          <td class={`${pad()} text-foreground ${alignClass(col.align)}`}>
+            {col.cell(getRow(), getIdx())}
+          </td>
+        )}
+      </For>
+    </tr>
+  )
 
   return (
     <div class={`w-full overflow-x-auto rounded-card glass-card ${props.class ?? ''}`}>
@@ -110,22 +178,18 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
                 </tr>
               }
             >
-              <For each={props.data}>
-                {(row, idx) => (
-                  <tr
-                    onClick={() => props.onRowClick?.(row)}
-                    class={`transition-colors ${props.onRowClick ? 'hover:bg-hover cursor-pointer' : 'hover:bg-hover/50'}`}
-                  >
-                    <For each={props.columns}>
-                      {col => (
-                        <td class={`${pad()} text-foreground ${alignClass(col.align)}`}>
-                          {col.cell(row, idx())}
-                        </td>
-                      )}
-                    </For>
-                  </tr>
-                )}
-              </For>
+              <Show
+                when={props.keyField}
+                fallback={
+                  <For each={props.data}>
+                    {(row, idx) => renderRow(() => row, idx)}
+                  </For>
+                }
+              >
+                <For each={keyedEntries()}>
+                  {entry => renderRow(entry.row, entry.index)}
+                </For>
+              </Show>
             </Show>
           </Show>
         </tbody>
@@ -153,7 +217,7 @@ export const CodeBlock: Component<CodeBlockProps> = props => (
             <span class="text-xs font-medium text-foreground truncate">{props.title}</span>
           </Show>
           <Show when={props.language}>
-            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted border border-subtle/50 uppercase">
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted border border-subtle/50 uppercase">
               {props.language}
             </span>
           </Show>

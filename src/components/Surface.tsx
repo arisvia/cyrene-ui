@@ -1,4 +1,4 @@
-import { For, type Component, type JSX, Show } from 'solid-js'
+import { For, type Component, type JSX, Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { IconInfo } from '../icons'
 import type { BadgeTone } from './types'
 
@@ -36,8 +36,24 @@ export interface PageHeaderProps {
 
 export const PageHeader: Component<PageHeaderProps> = props => {
   const isSticky = () => props.sticky === true
+  const [scrolled, setScrolled] = createSignal(false)
+
+  createEffect(() => {
+    if (!isSticky() || typeof window === 'undefined') {
+      setScrolled(false)
+      return
+    }
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+    onCleanup(() => window.removeEventListener('scroll', onScroll))
+  })
+
   return (
-    <header class={`${isSticky() ? `sticky ${props.stickyTop ?? 'top-3'} z-20 rounded-2xl glass-sticky px-5 py-4` : 'relative'} space-y-3 ${props.class ?? ''}`}>
+    <header
+      data-scrolled={isSticky() && scrolled() ? 'true' : undefined}
+      class={`${isSticky() ? `sticky ${props.stickyTop ?? 'top-3'} z-20 rounded-2xl glass-sticky px-5 py-4` : 'relative'} space-y-3 ${props.class ?? ''}`}
+    >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="min-w-0">
           <div class="flex items-center gap-2.5 flex-wrap">

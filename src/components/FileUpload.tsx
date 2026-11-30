@@ -41,6 +41,7 @@ export const FileUpload: Component<FileUploadProps> = props => {
         onChange={e => {
           const f = e.currentTarget.files?.[0]
           handleFile(f)
+          e.currentTarget.value = ''
         }}
       />
       <Show

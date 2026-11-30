@@ -1,4 +1,5 @@
 import { type Component, type JSX, Show, createSignal } from 'solid-js'
+import { isComposingEvent } from '../lib/dom'
 import { useUILocale } from '../locale'
 import { IconClose, IconEye, IconEyeOff, IconMinus, IconPlus } from '../icons'
 import { controlSizes, type ControlSize } from './types'
@@ -244,13 +245,21 @@ export const NumberInput: Component<NumberInputProps> = props => {
     props.onChange(next)
   }
 
+  function commitInputValue(input: HTMLInputElement) {
+    const raw = input.value.trim()
+    const parsed = raw ? Number(raw) : Number.NaN
+    const next = Number.isNaN(parsed) ? clamp(props.value) : clamp(parsed)
+    input.value = String(next)
+    if (next !== props.value) props.onChange(next)
+  }
+
   const atMin = () => props.min !== undefined && props.value <= props.min
   const atMax = () => props.max !== undefined && props.value >= props.max
   const btnSize = () => (props.size === 'sm' ? 'w-7' : props.size === 'lg' ? 'w-10' : 'w-8')
 
   return (
     <div
-      class={`ui-field inline-flex items-stretch rounded-control overflow-hidden ${controlSizes[props.size ?? 'md']} ${
+      class={`ui-field inline-flex items-stretch rounded-control overflow-hidden focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--ring-soft)] ${controlSizes[props.size ?? 'md']} ${
         props.invalid ? 'border-danger!' : ''
       } ${
         props.disabled ? 'opacity-50 cursor-not-allowed' : ''
@@ -276,10 +285,17 @@ export const NumberInput: Component<NumberInputProps> = props => {
         placeholder={props.placeholder}
         aria-label={props.ariaLabel}
         onInput={e => {
-          const parsed = Number(e.currentTarget.value)
-          if (!Number.isNaN(parsed)) {
-            props.onChange(clamp(parsed))
+          const raw = e.currentTarget.value.trim()
+          if (!raw) return
+          const parsed = Number(raw)
+          if (Number.isNaN(parsed)) return
+          if ((props.min === undefined || parsed >= props.min) && (props.max === undefined || parsed <= props.max)) {
+            props.onChange(parsed)
           }
+        }}
+        onBlur={e => commitInputValue(e.currentTarget)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !isComposingEvent(e)) commitInputValue(e.currentTarget)
         }}
         class="w-16 flex-1 min-w-0 bg-transparent px-2 text-center font-mono text-text outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />

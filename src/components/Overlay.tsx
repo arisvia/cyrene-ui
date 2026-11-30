@@ -4,11 +4,13 @@ import {
   For,
   Show,
   createEffect,
+  createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
-  onMount,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { acquireScrollLock, pushEscapeHandler } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconClose, IconInfo } from '../icons'
 import { IconButton } from './Button'
@@ -48,15 +50,13 @@ export const Modal: Component<ModalProps> = props => {
   createEffect(() => {
     if (!props.open) return
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
+    const releaseScroll = acquireScrollLock()
+    const popEscape = pushEscapeHandler(() => props.onClose())
     let active = true
 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        props.onClose()
-      } else if (e.key === 'Tab') {
+      if (e.key === 'Tab') {
         const elements = getFocusable(panel())
         const first = elements[0]
         const last = elements[elements.length - 1]
@@ -67,14 +67,13 @@ export const Modal: Component<ModalProps> = props => {
         } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panel())) {
           e.preventDefault()
           last?.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel())) {
           e.preventDefault()
           first.focus()
         }
       }
     }
     document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
 
     queueMicrotask(() => {
       if (active) (getFocusable(panel())[0] ?? panel())?.focus()
@@ -83,7 +82,8 @@ export const Modal: Component<ModalProps> = props => {
     onCleanup(() => {
       active = false
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previousOverflow
+      popEscape()
+      releaseScroll()
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
     })
   })
@@ -162,15 +162,13 @@ export const Drawer: Component<DrawerProps> = props => {
   createEffect(() => {
     if (!props.open) return
     const previousFocus = document.activeElement
-    const previousOverflow = document.body.style.overflow
+    const releaseScroll = acquireScrollLock()
+    const popEscape = pushEscapeHandler(() => props.onClose())
     let active = true
 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        props.onClose()
-      } else if (e.key === 'Tab') {
+      if (e.key === 'Tab') {
         const elements = getFocusable(panel())
         const first = elements[0]
         const last = elements[elements.length - 1]
@@ -180,7 +178,7 @@ export const Drawer: Component<DrawerProps> = props => {
         } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panel())) {
           e.preventDefault()
           last?.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel())) {
           e.preventDefault()
           first.focus()
         }
@@ -188,7 +186,6 @@ export const Drawer: Component<DrawerProps> = props => {
     }
 
     document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
 
     queueMicrotask(() => {
       if (active) (getFocusable(panel())[0] ?? panel())?.focus()
@@ -197,7 +194,8 @@ export const Drawer: Component<DrawerProps> = props => {
     onCleanup(() => {
       active = false
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previousOverflow
+      popEscape()
+      releaseScroll()
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
     })
   })
@@ -254,6 +252,8 @@ export const Drawer: Component<DrawerProps> = props => {
 
 export interface InfoTipProps {
   text: string
+  placement?: 'top' | 'bottom' | 'left' | 'right'
+  trigger?: 'hover' | 'click' | 'both'
   class?: string
   children?: JSX.Element
 }
@@ -261,12 +261,14 @@ export interface InfoTipProps {
 export const InfoTip: Component<InfoTipProps> = props => (
   <Tooltip
     content={<>{props.text}{props.children}</>}
+    placement={props.placement}
+    trigger={props.trigger ?? 'both'}
     disabled={!props.text && !props.children}
     class={props.class}
   >
     <button
       type="button"
-      aria-label={props.text}
+      aria-label={props.text || undefined}
       class="inline-flex items-center justify-center rounded-full text-faint/70 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors"
       tabIndex={0}
     >
@@ -278,70 +280,188 @@ export const InfoTip: Component<InfoTipProps> = props => (
 export interface TooltipProps {
   content: JSX.Element
   placement?: 'top' | 'bottom' | 'left' | 'right'
+  trigger?: 'hover' | 'click' | 'both'
   disabled?: boolean
   class?: string
   children?: JSX.Element
 }
 
 export const Tooltip: Component<TooltipProps> = props => {
-  const [visible, setVisible] = createSignal(false)
-  const [posStyle, setPosStyle] = createSignal<Record<string, string>>({})
+  const tooltipId = createUniqueId()
+  const [hoverOpen, setHoverOpen] = createSignal(false)
+  const [focusOpen, setFocusOpen] = createSignal(false)
+  const [pinned, setPinned] = createSignal(false)
+  const [posStyle, setPosStyle] = createSignal<Record<string, string>>({
+    position: 'fixed',
+    'z-index': '140',
+    left: '0px',
+    top: '0px',
+  })
   let anchorRef: HTMLSpanElement | undefined
+  let tooltipRef: HTMLSpanElement | undefined
+  let touchIntent = false
+  let touchResetTimer: ReturnType<typeof setTimeout> | undefined
+
+  const triggerMode = () => props.trigger ?? 'hover'
+  const disabled = createMemo(() => Boolean(props.disabled))
+  const allowsHover = () => triggerMode() === 'hover' || triggerMode() === 'both'
+  const allowsClick = () => triggerMode() === 'click' || triggerMode() === 'both'
+  const visible = () => !disabled() && (hoverOpen() || focusOpen() || pinned())
+
+  function hideAll() {
+    setHoverOpen(false)
+    setFocusOpen(false)
+    setPinned(false)
+  }
+
+  function markTouch() {
+    touchIntent = true
+    if (touchResetTimer) clearTimeout(touchResetTimer)
+  }
+
+  function scheduleTouchReset() {
+    if (touchResetTimer) clearTimeout(touchResetTimer)
+    touchResetTimer = setTimeout(() => {
+      touchIntent = false
+    }, 500)
+  }
+
+  onCleanup(() => {
+    if (touchResetTimer) clearTimeout(touchResetTimer)
+  })
 
   function updatePosition() {
     if (!anchorRef) return
     const rect = anchorRef.getBoundingClientRect()
+    const tipRect = tooltipRef?.isConnected ? tooltipRef.getBoundingClientRect() : undefined
+    const tipW = tipRect?.width ?? 0
+    const tipH = tipRect?.height ?? 0
     const gap = 8
     const margin = 8
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const maxW = Math.max(0, vw - margin * 2)
+
     let placement = props.placement ?? 'top'
-    if (placement === 'top' && rect.top < 44 && window.innerHeight - rect.bottom > rect.top) {
+    const spaceTop = rect.top - gap - margin
+    const spaceBottom = vh - rect.bottom - gap - margin
+    const spaceLeft = rect.left - gap - margin
+    const spaceRight = vw - rect.right - gap - margin
+    const minHeightNeed = tipH > 0 ? tipH : 44
+    const minWidthNeed = tipW > 0 ? tipW : 44
+
+    if (placement === 'top' && spaceTop < minHeightNeed && spaceBottom > spaceTop) {
       placement = 'bottom'
-    } else if (placement === 'bottom' && window.innerHeight - rect.bottom < 44 && rect.top > window.innerHeight - rect.bottom) {
+    } else if (placement === 'bottom' && spaceBottom < minHeightNeed && spaceTop > spaceBottom) {
       placement = 'top'
+    } else if (placement === 'left' && spaceLeft < minWidthNeed && spaceRight > spaceLeft) {
+      placement = 'right'
+    } else if (placement === 'right' && spaceRight < minWidthNeed && spaceLeft > spaceRight) {
+      placement = 'left'
     }
 
-    const base: Record<string, string> = {
-      position: 'fixed',
-      'z-index': '140',
-    }
-    const clampX = (cx: number) => Math.max(margin, Math.min(cx, window.innerWidth - margin))
-    const clampY = (cy: number) => Math.max(margin, Math.min(cy, window.innerHeight - margin))
+    let left: number
+    let top: number
 
     if (placement === 'bottom') {
-      base.left = `${clampX(rect.left + rect.width / 2)}px`
-      base.top = `${clampY(rect.bottom + gap)}px`
-      base.transform = 'translateX(-50%)'
+      left = rect.left + rect.width / 2 - tipW / 2
+      top = rect.bottom + gap
     } else if (placement === 'left') {
-      base.left = `${clampX(rect.left - gap)}px`
-      base.top = `${clampY(rect.top + rect.height / 2)}px`
-      base.transform = 'translate(-100%, -50%)'
+      left = rect.left - gap - tipW
+      top = rect.top + rect.height / 2 - tipH / 2
     } else if (placement === 'right') {
-      base.left = `${clampX(rect.right + gap)}px`
-      base.top = `${clampY(rect.top + rect.height / 2)}px`
-      base.transform = 'translateY(-50%)'
+      left = rect.right + gap
+      top = rect.top + rect.height / 2 - tipH / 2
     } else {
-      base.left = `${clampX(rect.left + rect.width / 2)}px`
-      base.top = `${clampY(rect.top - gap)}px`
-      base.transform = 'translate(-50%, -100%)'
+      left = rect.left + rect.width / 2 - tipW / 2
+      top = rect.top - gap - tipH
     }
-    setPosStyle(base)
+
+    const clampedLeft = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - tipW)))
+    const clampedTop = Math.max(margin, Math.min(top, Math.max(margin, vh - margin - tipH)))
+
+    setPosStyle({
+      position: 'fixed',
+      'z-index': '140',
+      left: `${clampedLeft}px`,
+      top: `${clampedTop}px`,
+      'max-width': `${maxW}px`,
+    })
   }
 
-  function show() {
-    if (props.disabled) return
+  createEffect(() => {
+    if (disabled()) hideAll()
+  })
+
+  createEffect(() => {
+    if (!visible() || !anchorRef) return
+    const target =
+      anchorRef.querySelector<HTMLElement>(
+        'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"]',
+      ) ?? anchorRef
+    const prev = target.getAttribute('aria-describedby')
+    const tokens = prev ? prev.split(/\s+/).filter(Boolean) : []
+    if (!tokens.includes(tooltipId)) {
+      target.setAttribute('aria-describedby', [...tokens, tooltipId].join(' '))
+    }
+    onCleanup(() => {
+      const current = target.getAttribute('aria-describedby')
+      if (!current) return
+      const next = current
+        .split(/\s+/)
+        .filter(t => t && t !== tooltipId)
+        .join(' ')
+      if (next) target.setAttribute('aria-describedby', next)
+      else target.removeAttribute('aria-describedby')
+    })
+  })
+
+  createEffect(() => {
+    if (!visible()) return
+    props.placement
     updatePosition()
-    setVisible(true)
-  }
+    queueMicrotask(() => {
+      if (visible()) updatePosition()
+    })
 
-  onMount(() => {
+    let tipRo: ResizeObserver | undefined
+    let tipMo: MutationObserver | undefined
+    if (tooltipRef) {
+      if (typeof ResizeObserver !== 'undefined') {
+        tipRo = new ResizeObserver(() => {
+          if (visible()) updatePosition()
+        })
+        tipRo.observe(tooltipRef)
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        tipMo = new MutationObserver(() => {
+          if (visible()) updatePosition()
+        })
+        tipMo.observe(tooltipRef, { childList: true, subtree: true, characterData: true })
+      }
+    }
+
     const sync = () => {
       if (visible()) updatePosition()
     }
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (anchorRef?.contains(target) || tooltipRef?.contains(target)) return
+      hideAll()
+    }
+    const popEscape = pushEscapeHandler(hideAll)
+
     window.addEventListener('scroll', sync, true)
     window.addEventListener('resize', sync)
+    window.addEventListener('pointerdown', onPointerDown)
+
     onCleanup(() => {
+      tipRo?.disconnect()
+      tipMo?.disconnect()
+      popEscape()
       window.removeEventListener('scroll', sync, true)
       window.removeEventListener('resize', sync)
+      window.removeEventListener('pointerdown', onPointerDown)
     })
   })
 
@@ -349,15 +469,45 @@ export const Tooltip: Component<TooltipProps> = props => {
     <span
       ref={anchorRef}
       class={`relative inline-flex items-center ${props.class ?? ''}`}
-      onMouseEnter={show}
-      onMouseLeave={() => setVisible(false)}
-      onFocusIn={show}
-      onFocusOut={() => setVisible(false)}
+      onPointerDown={e => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') markTouch()
+        else touchIntent = false
+      }}
+      onPointerUp={e => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') scheduleTouchReset()
+      }}
+      onTouchStart={() => markTouch()}
+      onTouchEnd={() => scheduleTouchReset()}
+      onTouchCancel={() => scheduleTouchReset()}
+      onMouseEnter={() => {
+        if (disabled() || touchIntent || !allowsHover()) return
+        setHoverOpen(true)
+      }}
+      onMouseLeave={() => {
+        if (allowsHover()) setHoverOpen(false)
+      }}
+      onFocusIn={() => {
+        if (disabled() || touchIntent || !allowsHover()) return
+        setFocusOpen(true)
+      }}
+      onFocusOut={e => {
+        if (e.relatedTarget instanceof Node && anchorRef?.contains(e.relatedTarget)) return
+        setFocusOpen(false)
+      }}
+      onClick={() => {
+        if (disabled()) return
+        if (allowsClick() || touchIntent) {
+          if (pinned()) hideAll()
+          else setPinned(true)
+        }
+      }}
     >
       {props.children}
-      <Show when={visible() && !props.disabled}>
+      <Show when={visible()}>
         <Portal>
           <span
+            id={tooltipId}
+            ref={tooltipRef}
             role="tooltip"
             style={posStyle()}
             class="pointer-events-none w-max max-w-64 rounded-lg border border-glass-border-hover glass-float px-2.5 py-1.5 text-[11px] leading-snug text-foreground shadow-lg animate-fade-in"
@@ -381,25 +531,35 @@ export interface DropdownItem {
   onSelect?: () => void
 }
 
-function clampMenuAnchor(x: number, y: number, align: 'left' | 'right' = 'left', triggerWidth = 0): Record<string, string> {
+function computeMenuStyle(
+  anchor: { left: number; right: number; top: number; bottom: number },
+  align: 'left' | 'right' = 'left',
+  measured?: { width?: number; height?: number },
+): Record<string, string> {
   const margin = 8
-  const width = 200
-  const desiredLeft = align === 'right' ? x + triggerWidth - width : x
-  const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
-  const bottomAnchor = Math.max(margin, Math.min(y + 6, window.innerHeight - margin))
-  const topAnchor = Math.max(margin, Math.min(y - 6, window.innerHeight - margin))
-  const spaceBelow = Math.max(0, window.innerHeight - margin - bottomAnchor)
+  const minWidth = 200
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const maxW = Math.max(0, vw - margin * 2)
+  const width = Math.min(Math.max(measured?.width ?? 0, minWidth), maxW)
+  const desiredLeft = align === 'right' ? anchor.right - width : anchor.left
+  const left = Math.max(margin, Math.min(desiredLeft, Math.max(margin, vw - width - margin)))
+  const bottomAnchor = Math.max(margin, Math.min(anchor.bottom, vh - margin))
+  const topAnchor = Math.max(margin, Math.min(anchor.top, vh - margin))
+  const spaceBelow = Math.max(0, vh - margin - bottomAnchor)
   const spaceAbove = Math.max(0, topAnchor - margin)
-  const placeUp = spaceBelow < 220 && spaceAbove > spaceBelow
+  const neededH = measured?.height && measured.height > 0 ? measured.height : 220
+  const placeUp = spaceBelow < neededH && spaceAbove > spaceBelow
 
   return {
     position: 'fixed',
     'z-index': '115',
-    'min-width': `${width}px`,
+    'min-width': `${Math.min(minWidth, maxW)}px`,
+    'max-width': `${maxW}px`,
     'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
     left: `${left}px`,
     ...(placeUp
-      ? { bottom: `${window.innerHeight - topAnchor}px` }
+      ? { bottom: `${vh - topAnchor}px` }
       : { top: `${bottomAnchor}px` }),
   }
 }
@@ -482,25 +642,14 @@ export const Dropdown: Component<DropdownProps> = props => {
   function updatePosition() {
     if (!rootRef) return
     const rect = rootRef.getBoundingClientRect()
-    const margin = 8
-    const width = 200
-    const desiredLeft = props.align === 'right' ? rect.right - width : rect.left
-    const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
-    const bottomAnchor = Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - margin))
-    const topAnchor = Math.max(margin, Math.min(rect.top - 6, window.innerHeight - margin))
-    const spaceBelow = Math.max(0, window.innerHeight - margin - bottomAnchor)
-    const spaceAbove = Math.max(0, topAnchor - margin)
-    const placeUp = spaceBelow < 220 && spaceAbove > spaceBelow
-    setMenuStyle({
-      position: 'fixed',
-      'z-index': '115',
-      'min-width': `${width}px`,
-      'max-height': `${Math.max(120, placeUp ? spaceAbove : spaceBelow)}px`,
-      left: `${left}px`,
-      ...(placeUp
-        ? { bottom: `${window.innerHeight - topAnchor}px` }
-        : { top: `${bottomAnchor}px` }),
-    })
+    const menuRect = menuRef?.isConnected ? menuRef.getBoundingClientRect() : undefined
+    setMenuStyle(
+      computeMenuStyle(
+        { left: rect.left, right: rect.right, top: rect.top - 6, bottom: rect.bottom + 6 },
+        props.align ?? 'left',
+        menuRect ? { width: menuRect.width, height: menuRect.height } : undefined,
+      ),
+    )
   }
 
   function openMenu() {
@@ -514,19 +663,21 @@ export const Dropdown: Component<DropdownProps> = props => {
     setActiveIdx(-1)
   }
 
-  onMount(() => {
+  createEffect(() => {
+    if (!open()) return
+    updatePosition()
+    queueMicrotask(() => {
+      if (open()) updatePosition()
+    })
+
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (rootRef?.contains(target) || menuRef?.contains(target)) return
       closeMenu()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!open()) return
       const valid = actionableIndices()
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeMenu()
-      } else if (e.key === 'ArrowDown' && valid.length > 0) {
+      if (e.key === 'ArrowDown' && valid.length > 0) {
         e.preventDefault()
         const pos = valid.indexOf(activeIdx())
         setActiveIdx(valid[(pos + 1) % valid.length])
@@ -541,14 +692,18 @@ export const Dropdown: Component<DropdownProps> = props => {
         item?.onSelect?.()
       }
     }
-    const onReposition = () => {
-      if (open()) updatePosition()
+    const onReposition = (e: Event) => {
+      if (!open()) return
+      if (e.type === 'scroll' && e.target instanceof Node && menuRef?.contains(e.target)) return
+      updatePosition()
     }
+    const popEscape = pushEscapeHandler(closeMenu)
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('resize', onReposition)
     window.addEventListener('scroll', onReposition, true)
     onCleanup(() => {
+      popEscape()
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('resize', onReposition)
@@ -612,23 +767,27 @@ export const Popover: Component<PopoverProps> = props => {
   function updatePosition() {
     if (!rootRef) return
     const rect = rootRef.getBoundingClientRect()
+    const panelRect = panelRef?.isConnected ? panelRef.getBoundingClientRect() : undefined
     const margin = 8
-    const numericWidth = typeof props.width === 'number' ? props.width : 280
     const maxW = Math.max(0, window.innerWidth - margin * 2)
+    const numericWidth = typeof props.width === 'number'
+      ? props.width
+      : (panelRect && panelRect.width > 0 ? panelRect.width : 280)
     const width = Math.min(numericWidth, maxW)
 
     let desiredLeft = rect.left
     if (props.align === 'right') desiredLeft = rect.right - width
     else if (props.align === 'center') desiredLeft = rect.left + rect.width / 2 - width / 2
-    const left = Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin))
+    const left = Math.max(margin, Math.min(desiredLeft, Math.max(margin, window.innerWidth - width - margin)))
 
     const bottomAnchor = Math.max(margin, Math.min(rect.bottom + 8, window.innerHeight - margin))
     const topAnchor = Math.max(margin, Math.min(rect.top - 8, window.innerHeight - margin))
     const spaceBelow = Math.max(0, window.innerHeight - margin - bottomAnchor)
     const spaceAbove = Math.max(0, topAnchor - margin)
+    const minNeed = panelRect && panelRect.height > 0 ? panelRect.height : 220
     const placeUp = props.placement === 'top'
-      ? spaceAbove >= 160 || spaceAbove > spaceBelow
-      : spaceBelow < 220 && spaceAbove > spaceBelow
+      ? spaceAbove >= Math.min(minNeed, 160) || spaceAbove > spaceBelow
+      : spaceBelow < minNeed && spaceAbove > spaceBelow
 
     setPopStyle({
       position: 'fixed',
@@ -648,32 +807,38 @@ export const Popover: Component<PopoverProps> = props => {
   }
 
   createEffect(() => {
-    if (isOpen()) updatePosition()
-  })
+    if (!isOpen()) return
+    updatePosition()
+    queueMicrotask(() => {
+      if (isOpen()) updatePosition()
+    })
 
-  onMount(() => {
+    let panelRo: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined' && panelRef) {
+      panelRo = new ResizeObserver(() => {
+        if (isOpen()) updatePosition()
+      })
+      panelRo.observe(panelRef)
+    }
+
     const onPointerDown = (e: PointerEvent) => {
-      if (!isOpen()) return
       const target = e.target as Node
       if (rootRef?.contains(target) || panelRef?.contains(target)) return
       close()
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isOpen() && e.key === 'Escape') {
-        e.preventDefault()
-        close()
-      }
+    const onReposition = (e: Event) => {
+      if (!isOpen()) return
+      if (e.type === 'scroll' && e.target instanceof Node && panelRef?.contains(e.target)) return
+      updatePosition()
     }
-    const onReposition = () => {
-      if (isOpen()) updatePosition()
-    }
+    const popEscape = pushEscapeHandler(close)
     window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
     window.addEventListener('resize', onReposition)
     window.addEventListener('scroll', onReposition, true)
     onCleanup(() => {
+      panelRo?.disconnect()
+      popEscape()
       window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('resize', onReposition)
       window.removeEventListener('scroll', onReposition, true)
     })
@@ -725,11 +890,23 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
   const [activeIdx, setActiveIdx] = createSignal(-1)
   const [menuStyle, setMenuStyle] = createSignal<Record<string, string>>({})
   let menuRef: HTMLDivElement | undefined
+  let lastPoint = { x: 0, y: 0 }
 
   const actionableIndices = () =>
     props.items
       .map((item, idx) => (!item.divider && !item.disabled ? idx : -1))
       .filter(idx => idx >= 0)
+
+  function updatePosition() {
+    const menuRect = menuRef?.isConnected ? menuRef.getBoundingClientRect() : undefined
+    setMenuStyle(
+      computeMenuStyle(
+        { left: lastPoint.x, right: lastPoint.x, top: lastPoint.y - 6, bottom: lastPoint.y + 6 },
+        'left',
+        menuRect ? { width: menuRect.width, height: menuRect.height } : undefined,
+      ),
+    )
+  }
 
   function closeMenu() {
     setOpen(false)
@@ -739,24 +916,26 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
   function handleContextMenu(e: MouseEvent) {
     if (props.disabled) return
     e.preventDefault()
-    setMenuStyle(clampMenuAnchor(e.clientX, e.clientY, 'left', 0))
+    lastPoint = { x: e.clientX, y: e.clientY }
+    updatePosition()
     setActiveIdx(actionableIndices()[0] ?? -1)
     setOpen(true)
   }
 
-  onMount(() => {
+  createEffect(() => {
+    if (!open()) return
+    updatePosition()
+    queueMicrotask(() => {
+      if (open()) updatePosition()
+    })
+
     const onPointerDown = (e: PointerEvent) => {
-      if (!open()) return
       if (menuRef?.contains(e.target as Node)) return
       closeMenu()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!open()) return
       const valid = actionableIndices()
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeMenu()
-      } else if (e.key === 'ArrowDown' && valid.length > 0) {
+      if (e.key === 'ArrowDown' && valid.length > 0) {
         e.preventDefault()
         const pos = valid.indexOf(activeIdx())
         setActiveIdx(valid[(pos + 1) % valid.length])
@@ -771,11 +950,15 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
         item?.onSelect?.()
       }
     }
+    const popEscape = pushEscapeHandler(closeMenu)
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', updatePosition)
     onCleanup(() => {
+      popEscape()
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', updatePosition)
     })
   })
 

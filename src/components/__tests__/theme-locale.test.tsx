@@ -46,6 +46,25 @@ describe('modal.confirm & modal.alert FIFO queue', () => {
 
     expect(body.queryByRole('alertdialog')).toBeNull()
   })
+
+  it('traps Tab inside ModalHost alertdialog even when focus is on panel or outside', async () => {
+    render(() => <ModalHost />)
+    const body = within(document.body)
+    const p = modal.confirm({ title: 'Trap', message: 'Check focus trap' })
+    const dialog = body.getByRole('alertdialog')
+    const cancelBtn = within(dialog).getByRole('button', { name: '取消' })
+    const confirmBtn = within(dialog).getByRole('button', { name: '确认' })
+
+    dialog.focus()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(cancelBtn)
+
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(confirmBtn)
+
+    fireEvent.click(confirmBtn)
+    expect(await p).toBe(true)
+  })
 })
 
 describe('Toast hover pause/resume & UIProvider locale', () => {
@@ -75,6 +94,20 @@ describe('Toast hover pause/resume & UIProvider locale', () => {
     ))
     toast.info('Hello')
     expect(getByRole('button', { name: 'Close' })).toBeTruthy()
+  })
+
+  it('deduplicates only identical kind+title+message toasts without dropping substring matches', () => {
+    toast.info('Token OK')
+    toast.info('OK')
+    toast.error('Timeout', 'OpenAI')
+    toast.error('Timeout', 'Gemini')
+    toast.error('Timeout', 'Gemini')
+    expect(toast.toasts().map(t => `${t.kind}:${t.title ?? ''}:${t.message}`)).toEqual([
+      'info::Token OK',
+      'info::OK',
+      'error:OpenAI:Timeout',
+      'error:Gemini:Timeout',
+    ])
   })
 })
 

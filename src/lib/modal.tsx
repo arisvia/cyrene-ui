@@ -1,5 +1,6 @@
-import { createSignal, Show, type Component, createEffect, onMount, onCleanup } from 'solid-js'
+import { createSignal, createMemo, Show, type Component, createEffect, onMount, onCleanup } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { acquireScrollLock, pushEscapeHandler } from './overlayStack'
 import { Button } from '../components/Button'
 import { useUILocale } from '../locale'
 import { IconAlertCircle, IconAlertTriangle, IconInfo } from '../icons'
@@ -60,19 +61,32 @@ export const ModalHost: Component = () => {
   }
 
   let prevFocus: HTMLElement | null = null
+  let panelRef: HTMLDivElement | undefined
   let confirmBtnRef: HTMLButtonElement | undefined
   let cancelBtnRef: HTMLButtonElement | undefined
+
+  const isOpen = createMemo(() => Boolean(active()))
 
   const handleClose = (res: boolean) => {
     const item = currentDialog()
     if (!item) return
     setQueue(prev => prev.slice(1))
     item.resolve(res)
-    if (queue().length === 0 && prevFocus && typeof prevFocus.focus === 'function') {
+    if (queue().length === 0 && prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
       prevFocus.focus()
       prevFocus = null
     }
   }
+
+  createEffect(() => {
+    if (!isOpen()) return
+    const releaseScroll = acquireScrollLock()
+    const popEscape = pushEscapeHandler(() => handleClose(false))
+    onCleanup(() => {
+      popEscape()
+      releaseScroll()
+    })
+  })
 
   createEffect(() => {
     const item = active()
@@ -80,45 +94,39 @@ export const ModalHost: Component = () => {
     if (!prevFocus) {
       prevFocus = document.activeElement as HTMLElement | null
     }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    onCleanup(() => {
-      document.body.style.overflow = previousOverflow
-    })
+    let mounted = true
     queueMicrotask(() => {
+      if (!mounted) return
       if (!item.isAlert && (item.variant === 'danger' || item.variant === 'warning')) {
         cancelBtnRef?.focus()
       } else {
         confirmBtnRef?.focus()
       }
     })
+    onCleanup(() => {
+      mounted = false
+    })
   })
 
   onMount(() => {
     const handleKey = (e: KeyboardEvent) => {
       const item = currentDialog()
-      if (!item) return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        handleClose(false)
-        return
-      }
+      if (!item || e.defaultPrevented) return
       if (e.key === 'Tab') {
-        if (item.isAlert) {
+        const buttons = [item.isAlert ? undefined : cancelBtnRef, confirmBtnRef].filter(
+          (el): el is HTMLButtonElement => Boolean(el && !el.disabled),
+        )
+        const first = buttons[0]
+        const last = buttons[buttons.length - 1]
+        if (!first || !panelRef?.contains(document.activeElement)) {
           e.preventDefault()
-          confirmBtnRef?.focus()
-          return
-        }
-        if (e.shiftKey) {
-          if (document.activeElement === cancelBtnRef) {
-            e.preventDefault()
-            confirmBtnRef?.focus()
-          }
-        } else {
-          if (document.activeElement === confirmBtnRef) {
-            e.preventDefault()
-            cancelBtnRef?.focus()
-          }
+          ;((e.shiftKey ? last : first) ?? panelRef)?.focus()
+        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panelRef)) {
+          e.preventDefault()
+          last?.focus()
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panelRef)) {
+          e.preventDefault()
+          first.focus()
         }
       }
     }
@@ -140,7 +148,9 @@ export const ModalHost: Component = () => {
             />
 
             <div
+              ref={panelRef}
               role="alertdialog"
+              tabIndex={-1}
               aria-modal="true"
               aria-label={title()}
               class="relative w-full max-w-md max-h-[calc(100dvh-2rem)] rounded-card glass-float p-5 sm:p-6 flex flex-col animate-scale-in select-none"

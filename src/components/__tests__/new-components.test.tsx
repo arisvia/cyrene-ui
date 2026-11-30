@@ -25,6 +25,8 @@ import {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.style.overflow = ''
 })
 
@@ -80,7 +82,7 @@ describe('Drawer & Dropdown & Tooltip', () => {
 })
 
 describe('Tabs, Pagination, Breadcrumb & Navigation', () => {
-  it('supports keyboard ArrowRight navigation in Tabs', () => {
+  it('supports keyboard ArrowRight navigation in Tabs and moves focus cleanly', () => {
     const [tab, setTab] = createSignal<'a' | 'b'>('a')
     const { getAllByRole } = render(() => (
       <Tabs
@@ -93,8 +95,10 @@ describe('Tabs, Pagination, Breadcrumb & Navigation', () => {
       />
     ))
     const tabs = getAllByRole('tab')
+    tabs[0].focus()
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
     expect(tab()).toBe('b')
+    expect(document.activeElement).toBe(tabs[1])
   })
 
   it('navigates pages in Pagination and renders Breadcrumb', () => {
@@ -201,5 +205,96 @@ describe('Table, CodeBlock, Accordion, StatCard, Descriptions, Divider & CopyBut
 
     setRows([])
     expect(getByText('No rows')).toBeTruthy()
+  })
+
+  it('syncs CopyButton icon-only title with ariaLabel/title prop and switches to copied text', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    })
+
+    const { getByRole } = render(() => (
+      <>
+        <CopyButton text="secret-key" ariaLabel="复制密钥" />
+        <CopyButton text="cmd" title="复制命令" />
+      </>
+    ))
+
+    const keyBtn = getByRole('button', { name: '复制密钥' })
+    expect(keyBtn.getAttribute('title')).toBe('复制密钥')
+    fireEvent.click(keyBtn)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(keyBtn.getAttribute('title')).toBe('已复制')
+
+    const cmdBtn = getByRole('button', { name: '复制命令' })
+    expect(cmdBtn.getAttribute('title')).toBe('复制命令')
+    fireEvent.click(cmdBtn)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(cmdBtn.getAttribute('title')).toBe('已复制')
+  })
+
+  it('preserves Table DOM rows via keyField, isolates interactive child clicks, supports Enter on row, and cancels pending CopyButton timer on unmount', async () => {
+    const [rows, setRows] = createSignal([
+      { id: 'r1', name: 'Node A', ms: 10 },
+      { id: 'r2', name: 'Node B', ms: 20 },
+    ])
+    const onRowClick = vi.fn()
+    const onCopied = vi.fn()
+    let resolveCopy!: () => void
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(() => new Promise<void>(r => { resolveCopy = r })) },
+    })
+
+    const { container, getByRole, unmount } = render(() => (
+      <>
+        <Table
+          keyField="id"
+          data={rows()}
+          onRowClick={onRowClick}
+          columns={[
+            { key: 'name', header: 'Name', cell: r => r.name },
+            { key: 'ms', header: 'MS', cell: r => `${r.ms}` },
+            { key: 'act', header: 'Act', cell: r => <button type="button">Edit {r.id}</button> },
+          ]}
+        />
+        <CopyButton text="pending" onCopied={onCopied} ariaLabel="AsyncCopy" />
+      </>
+    ))
+
+    const firstTr = container.querySelector('tbody tr') as HTMLTableRowElement
+    expect(firstTr.textContent).toContain('Node A')
+
+    // Recreate objects with same keyField id -> existing <tr> node is preserved
+    setRows([
+      { id: 'r1', name: 'Node A*', ms: 15 },
+      { id: 'r2', name: 'Node B', ms: 20 },
+    ])
+    expect(container.querySelector('tbody tr')).toBe(firstTr)
+    expect(firstTr.textContent).toContain('Node A*')
+    expect(firstTr.textContent).toContain('15')
+
+    // Interactive button click inside row must not trigger onRowClick
+    fireEvent.click(getByRole('button', { name: 'Edit r1' }))
+    expect(onRowClick).not.toHaveBeenCalled()
+
+    // Direct row click & Enter trigger onRowClick with latest row data
+    fireEvent.click(firstTr.querySelector('td')!)
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+    expect(onRowClick).toHaveBeenCalledWith({ id: 'r1', name: 'Node A*', ms: 15 })
+
+    firstTr.focus()
+    fireEvent.keyDown(firstTr, { key: 'Enter' })
+    expect(onRowClick).toHaveBeenCalledTimes(2)
+
+    // Unmount while clipboard promise is still pending -> no post-unmount callback/timer
+    fireEvent.click(getByRole('button', { name: 'AsyncCopy' }))
+    unmount()
+    resolveCopy()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onCopied).not.toHaveBeenCalled()
   })
 })

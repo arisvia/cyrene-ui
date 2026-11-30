@@ -7,10 +7,14 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  on,
   onCleanup,
   onMount,
+  untrack,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { isComposingEvent } from '../lib/dom'
+import { pushEscapeHandler } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconCheck, IconChevronDown, IconClose, IconMinus } from '../icons'
 import { controlSizes, type ControlSize } from './types'
@@ -101,13 +105,21 @@ export const Select: Component<SelectProps> = props => {
     return list.slice(0, displayLimit())
   })
 
-  createEffect(() => {
-    search()
-    open()
-    setDisplayLimit(INITIAL_LIMIT)
-    const opts = visibleOptions()
+  createEffect(on([search, open], ([_q, isOpen]) => {
+    if (!isOpen) {
+      setDisplayLimit(INITIAL_LIMIT)
+      return
+    }
+    const opts = untrack(filteredOptions)
     const currentIdx = opts.findIndex(o => o.value === (props.value ?? ''))
+    setDisplayLimit(currentIdx >= INITIAL_LIMIT ? currentIdx + 10 : INITIAL_LIMIT)
     setActiveIndex(currentIdx >= 0 ? currentIdx : 0)
+  }))
+
+  createEffect(() => {
+    if (!open()) return
+    const popEscape = pushEscapeHandler(closeAndFocus)
+    onCleanup(popEscape)
   })
 
   createEffect(() => {
@@ -122,8 +134,13 @@ export const Select: Component<SelectProps> = props => {
     setPopoverStyle(computeFloatingBoxStyle(rootRef.getBoundingClientRect(), props.align))
   }
 
-  function closeAndFocus() {
+  function closeMenu() {
     setOpen(false)
+    setSearch('')
+  }
+
+  function closeAndFocus() {
+    closeMenu()
     triggerRef?.focus()
   }
 
@@ -131,7 +148,6 @@ export const Select: Component<SelectProps> = props => {
     if (!opt || props.disabled) return
     props.onChange?.(opt.value)
     closeAndFocus()
-    setSearch('')
   }
 
   function toggleOpen() {
@@ -158,16 +174,20 @@ export const Select: Component<SelectProps> = props => {
 
   onMount(() => {
     const handleOutsideClick = (e: MouseEvent | PointerEvent) => {
+      if (!open()) return
       const target = e.target as Node
       if (rootRef?.contains(target) || popoverRef?.contains(target)) return
-      setOpen(false)
+      closeMenu()
     }
 
-    const handleScrollOrResize = () => {
-      if (open()) updatePosition()
+    const handleScrollOrResize = (e: Event) => {
+      if (!open()) return
+      if (e.type === 'scroll' && e.target instanceof Node && popoverRef?.contains(e.target)) return
+      updatePosition()
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isComposingEvent(e)) return
       if (!open()) {
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') && rootRef?.contains(document.activeElement)) {
           e.preventDefault()
@@ -180,10 +200,6 @@ export const Select: Component<SelectProps> = props => {
 
       const opts = visibleOptions()
       if (e.key === 'Tab') {
-        closeAndFocus()
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
         closeAndFocus()
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -257,7 +273,7 @@ export const Select: Component<SelectProps> = props => {
       >
         <div class="flex items-center gap-1.5 min-w-0 flex-1 truncate text-left">
           <Show when={selectedOption()?.badge}>
-            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/50">
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/50">
               {selectedOption()!.badge}
             </span>
           </Show>
@@ -337,7 +353,7 @@ export const Select: Component<SelectProps> = props => {
                         <div class="min-w-0 flex-1 flex flex-col py-0.5">
                           <div class="flex items-center gap-1.5 min-w-0">
                             <Show when={o.badge}>
-                              <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
                                 {o.badge}
                               </span>
                             </Show>
@@ -491,7 +507,7 @@ export interface SegmentedOption<T extends string = string> {
 
 export interface SegmentedProps<T extends string = string> {
   value: T
-  onChange: (value: T) => void
+  onChange: (value: T, event?: MouseEvent) => void
   options: Array<SegmentedOption<T>>
   size?: ControlSize
   block?: boolean
@@ -501,53 +517,75 @@ export interface SegmentedProps<T extends string = string> {
 
 export function Segmented<T extends string = string>(props: SegmentedProps<T>): JSX.Element {
   const size = () => props.size ?? 'sm'
+  const options = createMemo(() => props.options)
   const [thumb, setThumb] = createSignal<{ left: number; width: number }>({ left: 0, width: 0 })
-  let listRef: HTMLDivElement | undefined
-  const btnRefs: Array<HTMLButtonElement | undefined> = []
+  let trackRef: HTMLDivElement | undefined
+  const btnMap = new Map<T, HTMLButtonElement>()
+  let disposed = false
+  const ro = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(() => {
+      if (!disposed) updateThumb()
+    })
+    : undefined
 
   function updateThumb() {
-    const activeIdx = props.options.findIndex(opt => opt.value === props.value)
-    const btn = activeIdx >= 0 ? btnRefs[activeIdx] : undefined
+    const activeOpt = options().find(opt => opt.value === props.value)
+    const btn = activeOpt ? btnMap.get(activeOpt.value) : undefined
     if (btn && btn.offsetWidth > 0) {
-      setThumb({ left: btn.offsetLeft, width: btn.offsetWidth })
+      const next = { left: btn.offsetLeft, width: btn.offsetWidth }
+      setThumb(prev => (prev.left === next.left && prev.width === next.width ? prev : next))
     } else {
-      setThumb({ left: 0, width: 0 })
+      setThumb(prev => (prev.left === 0 && prev.width === 0 ? prev : { left: 0, width: 0 }))
     }
   }
 
   createEffect(() => {
     props.value
-    props.options.length
     size()
     props.block
-    queueMicrotask(updateThumb)
+    for (const opt of options()) {
+      opt.value
+      opt.label
+      opt.icon
+      opt.disabled
+    }
+    queueMicrotask(() => {
+      if (!disposed) updateThumb()
+    })
   })
 
   onMount(() => {
     updateThumb()
-    let ro: ResizeObserver | undefined
-    if (typeof ResizeObserver !== 'undefined' && listRef) {
-      ro = new ResizeObserver(updateThumb)
-      ro.observe(listRef)
+    if (ro && trackRef) ro.observe(trackRef)
+    const fonts = typeof document !== 'undefined' ? (document as Document & { fonts?: FontFaceSet }).fonts : undefined
+    const onSync = () => {
+      if (!disposed) updateThumb()
     }
-    window.addEventListener('resize', updateThumb)
+    fonts?.ready?.then(onSync).catch(() => {})
+    fonts?.addEventListener?.('loadingdone', onSync)
+    window.addEventListener('resize', onSync)
     onCleanup(() => {
+      disposed = true
       ro?.disconnect()
-      window.removeEventListener('resize', updateThumb)
+      fonts?.removeEventListener?.('loadingdone', onSync)
+      window.removeEventListener('resize', onSync)
     })
   })
 
   function moveSelection(currentIdx: number, delta: number) {
-    const enabled = props.options
+    const list = options()
+    const enabled = list
       .map((opt, idx) => (!opt.disabled ? idx : -1))
       .filter(i => i >= 0)
     if (enabled.length === 0) return
     const pos = enabled.indexOf(currentIdx)
     const nextIdx = enabled[(pos + delta + enabled.length) % enabled.length]
-    const nextOpt = props.options[nextIdx]
+    const nextOpt = list[nextIdx]
     if (nextOpt && nextOpt.value !== props.value) {
       props.onChange(nextOpt.value)
-      btnRefs[nextIdx]?.focus()
+      const nextBtn = btnMap.get(nextOpt.value)
+      nextBtn?.focus()
+      nextBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     }
   }
 
@@ -559,60 +597,74 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
 
   return (
     <div
-      ref={listRef}
       role="tablist"
       aria-label={props.ariaLabel}
-      class={`relative ${
+      class={`${
         props.block ? 'flex w-full' : 'inline-flex shrink-0 max-w-full'
-      } flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}
+      } overflow-x-auto no-scrollbar rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}
     >
-      <Show when={thumb().width > 0}>
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute top-1 bottom-1 rounded-lg glass-segment transition-[left,width] duration-200 ease-(--ease-out-expo)"
-          style={{ left: `${thumb().left}px`, width: `${thumb().width}px` }}
-        />
-      </Show>
-      <For each={props.options}>
-        {(opt, idx) => {
-          const isActive = () => props.value === opt.value
-          return (
-            <button
-              ref={el => { btnRefs[idx()] = el }}
-              type="button"
-              role="tab"
-              aria-selected={isActive()}
-              disabled={opt.disabled}
-              onClick={() => {
-                if (!opt.disabled && props.value !== opt.value) {
-                  props.onChange(opt.value)
-                }
-              }}
-              onKeyDown={e => {
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  moveSelection(idx(), 1)
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault()
-                  moveSelection(idx(), -1)
-                }
-              }}
-              class={`relative z-10 ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                props.block ? 'flex-1 min-w-0' : ''
-              } ${sizeClass()} ${
-                isActive()
-                  ? `${thumb().width === 0 ? 'glass-segment' : 'border-transparent'} text-foreground`
-                  : 'text-muted hover:text-foreground hover:bg-hover border-transparent'
-              }`}
-            >
-              <Show when={opt.icon}>
-                <span class="shrink-0">{opt.icon}</span>
-              </Show>
-              <span>{opt.label}</span>
-            </button>
-          )
-        }}
-      </For>
+      <div
+        ref={trackRef}
+        role="presentation"
+        class={`relative flex flex-nowrap items-center gap-1 p-1 ${props.block ? 'w-full' : 'min-w-full w-max'}`}
+      >
+        <Show when={thumb().width > 0}>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute top-1 bottom-1 rounded-lg glass-segment transition-[left,width] duration-200 ease-(--ease-out-expo)"
+            style={{ left: `${thumb().left}px`, width: `${thumb().width}px` }}
+          />
+        </Show>
+        <For each={options()}>
+          {(opt, idx) => {
+            let btnEl: HTMLButtonElement | undefined
+            onCleanup(() => {
+              if (btnEl && btnMap.get(opt.value) === btnEl) btnMap.delete(opt.value)
+              if (btnEl) ro?.unobserve(btnEl)
+            })
+            const isActive = () => props.value === opt.value
+            return (
+              <button
+                ref={el => {
+                  btnEl = el
+                  btnMap.set(opt.value, el)
+                  ro?.observe(el)
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isActive()}
+                disabled={opt.disabled}
+                onClick={e => {
+                  if (!opt.disabled && props.value !== opt.value) {
+                    props.onChange(opt.value, e)
+                  }
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    moveSelection(idx(), 1)
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    moveSelection(idx(), -1)
+                  }
+                }}
+                class={`relative z-10 ui-control border font-medium rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  props.block ? 'flex-1 min-w-0' : ''
+                } ${sizeClass()} ${
+                  isActive()
+                    ? `${thumb().width === 0 ? 'glass-segment' : 'border-transparent'} text-foreground`
+                    : 'text-muted hover:text-foreground hover:bg-hover border-transparent'
+                }`}
+              >
+                <Show when={opt.icon}>
+                  <span class="shrink-0">{opt.icon}</span>
+                </Show>
+                <span>{opt.label}</span>
+              </button>
+            )
+          }}
+        </For>
+      </div>
     </div>
   )
 }
@@ -863,6 +915,7 @@ export const TagInput: Component<TagInputProps> = props => {
           aria-label={props.ariaLabel ?? props.placeholder ?? messages().addTagPlaceholder}
           onInput={e => setDraft(e.currentTarget.value)}
           onKeyDown={e => {
+            if (isComposingEvent(e)) return
             if (e.key === 'Enter' || e.key === ',') {
               e.preventDefault()
               addTag(draft())
@@ -947,8 +1000,13 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
     setPopoverStyle(computeFloatingBoxStyle(rootRef.getBoundingClientRect(), props.align))
   }
 
-  function closeAndFocus() {
+  function closeMenu() {
     setOpen(false)
+    setSearch('')
+  }
+
+  function closeAndFocus() {
+    closeMenu()
     triggerRef?.focus()
   }
 
@@ -977,6 +1035,12 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
 
   createEffect(() => {
     if (!open()) return
+    const popEscape = pushEscapeHandler(closeAndFocus)
+    onCleanup(popEscape)
+  })
+
+  createEffect(() => {
+    if (!open()) return
     const idx = activeIndex()
     const el = document.getElementById(`${listboxId}-opt-${idx}`)
     el?.scrollIntoView?.({ block: 'nearest' })
@@ -984,18 +1048,16 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
 
   onMount(() => {
     const onPointerDown = (e: PointerEvent) => {
+      if (!open()) return
       const target = e.target as Node
       if (rootRef?.contains(target) || popoverRef?.contains(target)) return
-      setOpen(false)
+      closeMenu()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!open()) return
+      if (!open() || isComposingEvent(e)) return
       if (props.disabled || (!rootRef?.contains(document.activeElement) && !popoverRef?.contains(document.activeElement))) return
       const opts = filteredOptions()
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        closeAndFocus()
-      } else if (e.key === 'ArrowDown' && opts.length > 0) {
+      if (e.key === 'ArrowDown' && opts.length > 0) {
         e.preventDefault()
         setActiveIndex(idx => (idx < opts.length - 1 ? idx + 1 : 0))
       } else if (e.key === 'ArrowUp' && opts.length > 0) {
@@ -1007,8 +1069,10 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         toggleValue(opts[activeIndex()].value)
       }
     }
-    const sync = () => {
-      if (open()) updatePosition()
+    const sync = (e: Event) => {
+      if (!open()) return
+      if (e.type === 'scroll' && e.target instanceof Node && popoverRef?.contains(e.target)) return
+      updatePosition()
     }
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown, true)
@@ -1028,38 +1092,52 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
     return 'min-h-9 pl-3 pr-2.5 py-1 text-sm'
   }
 
+  const activeDescendantId = () => {
+    const opts = filteredOptions()
+    const idx = activeIndex()
+    return open() && opts[idx] ? `${listboxId}-opt-${idx}` : undefined
+  }
+
   return (
     <div ref={rootRef} class={`ui-select ${props.class ?? ''}`}>
       <div
-        class={`ui-field w-full min-w-0 flex items-center justify-between gap-1.5 ${sizeClass()} rounded-control hover:border-glass-border-hover ${
+        onClick={toggleOpen}
+        class={`ui-field w-full min-w-0 flex items-center justify-between gap-1.5 ${sizeClass()} rounded-control hover:border-glass-border-hover has-[:focus-visible]:border-accent has-[:focus-visible]:shadow-[0_0_0_3px_var(--ring-soft)] ${
           open() ? 'ring-2 ring-accent/30 border-accent' : ''
-        } ${props.invalid ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+        } ${props.invalid ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
       >
-        <button
-          ref={triggerRef}
-          type="button"
-          role="combobox"
-          aria-expanded={open()}
-          aria-haspopup="listbox"
-          aria-controls={open() ? listboxId : undefined}
-          aria-invalid={props.invalid || undefined}
-          aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
-          disabled={props.disabled}
-          onClick={toggleOpen}
-          class="flex-1 min-w-0 flex items-center flex-wrap gap-1 text-left bg-transparent border-none p-0 cursor-pointer disabled:cursor-not-allowed outline-none"
-        >
+        <div class="flex-1 min-w-0 flex items-center flex-wrap gap-1">
           <Show
             when={selectedOptions().length > 0}
-            fallback={<span class="text-faint truncate">{props.placeholder ?? messages().selectedCount(0)}</span>}
+            fallback={
+              <button
+                ref={triggerRef}
+                type="button"
+                role="combobox"
+                aria-expanded={open()}
+                aria-haspopup="listbox"
+                aria-controls={open() ? listboxId : undefined}
+                aria-activedescendant={activeDescendantId()}
+                aria-invalid={props.invalid || undefined}
+                aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
+                disabled={props.disabled}
+                onClick={e => {
+                  e.stopPropagation()
+                  toggleOpen()
+                }}
+                class="w-full text-left bg-transparent border-none p-0 text-faint truncate cursor-pointer disabled:cursor-not-allowed outline-none"
+              >
+                {props.placeholder ?? messages().selectedCount(0)}
+              </button>
+            }
           >
             <For each={selectedOptions().slice(0, maxTags())}>
               {opt => (
                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-[11px] font-medium text-foreground max-w-36">
                   <span class="truncate">{opt.label}</span>
                   <Show when={!props.disabled}>
-                    <span
-                      role="button"
-                      tabIndex={-1}
+                    <button
+                      type="button"
                       aria-label={`${messages().clear} ${opt.label}`}
                       onClick={e => {
                         e.stopPropagation()
@@ -1068,7 +1146,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                       class="text-faint hover:text-danger transition-colors cursor-pointer"
                     >
                       <IconClose size={10} />
-                    </span>
+                    </button>
                   </Show>
                 </span>
               )}
@@ -1078,8 +1156,25 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                 +{selectedOptions().length - maxTags()}
               </span>
             </Show>
+            <button
+              ref={triggerRef}
+              type="button"
+              role="combobox"
+              aria-expanded={open()}
+              aria-haspopup="listbox"
+              aria-controls={open() ? listboxId : undefined}
+              aria-activedescendant={activeDescendantId()}
+              aria-invalid={props.invalid || undefined}
+              aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
+              disabled={props.disabled}
+              onClick={e => {
+                e.stopPropagation()
+                toggleOpen()
+              }}
+              class="sr-only"
+            />
           </Show>
-        </button>
+        </div>
 
         <div class="flex items-center gap-1 shrink-0">
           <Show when={props.clearable !== false && props.values.length > 0 && !props.disabled}>
@@ -1179,7 +1274,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                           <span class="truncate">{o.label}</span>
                         </div>
                         <Show when={o.badge}>
-                          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
+                          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-inset text-muted shrink-0 border border-subtle/40">
                             {o.badge}
                           </span>
                         </Show>

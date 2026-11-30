@@ -90,21 +90,14 @@ export function clearToasts() {
 }
 
 function push(kind: ToastKind, message: string, opts?: ToastOptions | string): number {
+  const options: ToastOptions = typeof opts === 'string' ? { title: opts } : opts || {}
   const sameKind = untrack(toasts).filter(t => t.kind === kind)
-  const duplicate = sameKind.find(t => t.message === message)
-  if (!duplicate) {
-    const subsumed = sameKind.find(t => message.includes(t.message))
-    if (subsumed) {
-      dismissToast(subsumed.id)
-    } else {
-      const superseding = sameKind.find(t => t.message.includes(message))
-      if (superseding) return superseding.id
-    }
-  }
+  const duplicate = sameKind.find(
+    t => t.message === message && (t.title ?? '') === (options.title ?? ''),
+  )
 
   const id = duplicate?.id ?? ++nextId
   clearTimer(id)
-  const options: ToastOptions = typeof opts === 'string' ? { title: opts } : opts || {}
   const duration = options.duration ?? duplicate?.duration ?? DEFAULT_DURATIONS[kind]
 
   const item: Toast = {

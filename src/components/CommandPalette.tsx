@@ -12,6 +12,8 @@ import {
   onMount,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { isComposingEvent } from '../lib/dom'
+import { acquireScrollLock, pushEscapeHandler } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconSearch } from '../icons'
 import { Kbd } from './Button'
@@ -45,6 +47,7 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
   const [activeIndex, setActiveIndex] = createSignal(0)
   const listId = createUniqueId()
   let inputRef: HTMLInputElement | undefined
+  let previousFocus: Element | null = null
 
   const filtered = createMemo(() => {
     const q = query().trim().toLowerCase()
@@ -68,11 +71,25 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
     if (isOpen) {
       setQuery('')
       setActiveIndex(actionableIndices()[0] ?? -1)
-      const previousOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-      queueMicrotask(() => inputRef?.focus())
+      previousFocus = document.activeElement
+      const releaseScroll = acquireScrollLock()
+      const popEscape = pushEscapeHandler(() => props.onClose())
+      let active = true
+      queueMicrotask(() => {
+        if (active) inputRef?.focus()
+      })
       onCleanup(() => {
-        document.body.style.overflow = previousOverflow
+        active = false
+        popEscape()
+        releaseScroll()
+        if (
+          previousFocus instanceof HTMLElement &&
+          previousFocus.isConnected &&
+          (!document.activeElement || document.activeElement === document.body || document.activeElement === inputRef)
+        ) {
+          previousFocus.focus()
+        }
+        previousFocus = null
       })
     }
   }))
@@ -106,13 +123,10 @@ export const CommandPalette: Component<CommandPaletteProps> = props => {
         else props.onOpen?.()
         return
       }
-      if (!props.open) return
+      if (!props.open || isComposingEvent(e)) return
       const list = filtered()
       const valid = actionableIndices()
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        props.onClose()
-      } else if (e.key === 'ArrowDown' && valid.length > 0) {
+      if (e.key === 'ArrowDown' && valid.length > 0) {
         e.preventDefault()
         const pos = valid.indexOf(activeIndex())
         setActiveIndex(valid[(pos + 1) % valid.length])

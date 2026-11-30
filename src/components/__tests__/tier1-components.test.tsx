@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSignal } from 'solid-js'
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library'
@@ -6,7 +8,10 @@ import {
   Button,
   CommandPalette,
   ContextMenu,
+  Drawer,
   Dropdown,
+  InfoTip,
+  Modal,
   MultiSelect,
   Popover,
   Tooltip,
@@ -17,8 +22,10 @@ import {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.style.overflow = ''
   document.documentElement.className = ''
+  document.documentElement.style.cssText = ''
   delete document.documentElement.dataset.themeColor
 })
 
@@ -37,6 +44,78 @@ describe('Tooltip Portal & Dropdown upward flip', () => {
     expect(container.contains(tip)).toBe(false)
   })
 
+  it('clamps multi-line Tooltip inside viewport edges, flips dynamically by measured height, wires aria-describedby, and handles Escape & touch/click', async () => {
+    vi.stubGlobal('innerWidth', 320)
+    vi.stubGlobal('innerHeight', 400)
+
+    const protoSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tooltip') {
+        return new DOMRect(0, 0, 240, 80)
+      }
+      if (this.dataset.anchor === 'left-top') {
+        return new DOMRect(10, 60, 24, 24)
+      }
+      if (this.dataset.anchor === 'right-bottom') {
+        return new DOMRect(290, 340, 20, 20)
+      }
+      return new DOMRect(0, 0, 0, 0)
+    })
+
+    const modalClose = vi.fn()
+    render(() => (
+      <Modal open onClose={modalClose} title="Tip Host">
+        <Tooltip content="Very wide multi-line tooltip content">
+          <button type="button" aria-describedby="existing-hint">LeftTop</button>
+        </Tooltip>
+        <InfoTip text="Info details" />
+      </Modal>
+    ))
+
+    const body = within(document.body)
+    const leftBtn = body.getByRole('button', { name: 'LeftTop' })
+    const leftAnchor = leftBtn.parentElement!
+    leftAnchor.dataset.anchor = 'left-top'
+
+    fireEvent.mouseEnter(leftAnchor)
+    await Promise.resolve()
+    const tip = body.getByRole('tooltip')
+    // Top space (60 - 8 - 8 = 44) < measured tip height (80), so flips below anchor (60 + 24 + 8 = 92)
+    expect(tip.style.top).toBe('92px')
+    // Clamped to viewport left margin instead of overflowing negatively
+    expect(tip.style.left).toBe('8px')
+    // aria-describedby preserves existing token and links tooltip id
+    expect(leftBtn.getAttribute('aria-describedby')).toBe(`existing-hint ${tip.id}`)
+
+    // Escape closes tooltip without closing enclosing Modal
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(body.queryByRole('tooltip')).toBeNull()
+    expect(leftBtn.getAttribute('aria-describedby')).toBe('existing-hint')
+    expect(modalClose).not.toHaveBeenCalled()
+
+    // Touch tap ignores synthetic mouseEnter and toggles tooltip open/closed
+    fireEvent.touchStart(leftAnchor)
+    fireEvent.mouseEnter(leftAnchor)
+    expect(body.queryByRole('tooltip')).toBeNull()
+    fireEvent.click(leftAnchor)
+    expect(body.getByRole('tooltip')).toBeTruthy()
+    fireEvent.click(leftAnchor)
+    expect(body.queryByRole('tooltip')).toBeNull()
+
+    // InfoTip supports click toggle and right-edge clamping
+    const infoBtn = body.getByRole('button', { name: 'Info details' })
+    infoBtn.parentElement!.dataset.anchor = 'right-bottom'
+    fireEvent.click(infoBtn)
+    await Promise.resolve()
+    const infoTipEl = body.getByRole('tooltip')
+    // 320 - 8 - 240 = 72px max left so right edge stays within viewport
+    expect(infoTipEl.style.left).toBe('72px')
+    expect(infoBtn.getAttribute('aria-describedby')).toBe(infoTipEl.id)
+    fireEvent.pointerDown(document.body)
+    expect(body.queryByRole('tooltip')).toBeNull()
+
+    protoSpy.mockRestore()
+  })
+
   it('flips Dropdown upward when trigger sits near viewport bottom', () => {
     vi.stubGlobal('innerHeight', 400)
     render(() => (
@@ -52,6 +131,53 @@ describe('Tooltip Portal & Dropdown upward flip', () => {
     const menu = body.getByRole('menu')
     expect(menu.style.bottom).not.toBe('')
     expect(menu.style.top).toBe('')
+  })
+
+  it('clamps Dropdown, string-width Popover, and ContextMenu using measured panel width', () => {
+    vi.stubGlobal('innerWidth', 400)
+    vi.stubGlobal('innerHeight', 500)
+
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'menu') return new DOMRect(0, 0, 280, 120)
+      if (this.getAttribute('role') === 'dialog') return new DOMRect(0, 0, 352, 160)
+      if (this.dataset.dropAnchor) return new DOMRect(350, 40, 40, 32)
+      return new DOMRect(0, 0, 0, 0)
+    })
+
+    const { getByText } = render(() => (
+      <>
+        <Dropdown
+          trigger={<Button>WideDrop</Button>}
+          items={[{ label: 'Very Long Menu Action Name', onSelect: () => {} }]}
+        />
+        <Popover
+          width="22rem"
+          trigger={<Button>WidePop</Button>}
+          content={<div>Wide content</div>}
+        />
+        <ContextMenu items={[{ label: 'Wide Context Action', onSelect: () => {} }]}>
+          <div>Ctx Target</div>
+        </ContextMenu>
+      </>
+    ))
+
+    const body = within(document.body)
+    const dropBtn = body.getByRole('button', { name: 'WideDrop' })
+    dropBtn.parentElement!.dataset.dropAnchor = '1'
+    fireEvent.click(dropBtn)
+    expect(body.getByRole('menu').style.left).toBe('112px')
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    const popBtn = body.getByRole('button', { name: 'WidePop' })
+    popBtn.parentElement!.dataset.dropAnchor = '1'
+    fireEvent.click(popBtn)
+    expect(body.getByRole('dialog', { name: 'Popover' }).style.left).toBe('40px')
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    fireEvent.contextMenu(getByText('Ctx Target'), { clientX: 360, clientY: 60 })
+    expect(body.getByRole('menu').style.left).toBe('112px')
+
+    spy.mockRestore()
   })
 })
 
@@ -121,6 +247,31 @@ describe('MultiSelect', () => {
     fireEvent.click(body.getByRole('button', { name: '清空全部' }))
     expect(vals()).toEqual([])
   })
+
+  it('avoids nested interactive elements inside MultiSelect combobox and clears search on close', async () => {
+    const [vals, setVals] = createSignal<string[]>(['qoder-cn', 'deepseek'])
+    render(() => (
+      <MultiSelect values={vals()} onChange={setVals} options={opts} searchable placeholder="Select relays" />
+    ))
+    const body = within(document.body)
+    const combo = body.getByRole('combobox')
+    expect(combo.querySelector('button, [role="button"]')).toBeNull()
+
+    fireEvent.click(body.getByRole('button', { name: '清除 Qoder CN' }))
+    expect(vals()).toEqual(['deepseek'])
+    expect(body.queryByRole('listbox')).toBeNull()
+
+    fireEvent.click(combo)
+    await Promise.resolve()
+    const search = body.getByRole('textbox') as HTMLInputElement
+    fireEvent.input(search, { target: { value: 'Code' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(body.queryByRole('listbox')).toBeNull()
+
+    fireEvent.click(combo)
+    await Promise.resolve()
+    expect((body.getByRole('textbox') as HTMLInputElement).value).toBe('')
+  })
 })
 
 describe('CommandPalette & AppShell & Theme Init', () => {
@@ -172,10 +323,11 @@ describe('CommandPalette & AppShell & Theme Init', () => {
     expect(getByRole('button', { name: '展开侧边栏' })).toBeTruthy()
   })
 
-  it('generates and applies stored theme script for custom prefix', () => {
+  it('generates and applies stored theme script for custom prefix including zero surfaceAlpha', () => {
     const mockStorage: Record<string, string> = {
       'subrefine-theme': 'light',
       'subrefine-theme-color': 'violet',
+      subrefine_wallpaper_config: JSON.stringify({ enabled: true, surfaceAlpha: 0, glassBlur: 12 }),
     }
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => mockStorage[k] ?? null,
@@ -183,9 +335,116 @@ describe('CommandPalette & AppShell & Theme Init', () => {
     applyStoredTheme({ storagePrefix: 'subrefine' })
     expect(document.documentElement.classList.contains('light')).toBe(true)
     expect(document.documentElement.dataset.themeColor).toBe('violet')
+    expect(document.documentElement.style.getPropertyValue('--app-surface-alpha')).toBe('0')
+
+    document.documentElement.className = ''
+    document.documentElement.style.cssText = ''
+    delete document.documentElement.dataset.themeColor
 
     const script = generateThemeInitScript({ storagePrefix: 'subrefine' })
     expect(script).toContain('"subrefine"')
     expect(script).toContain('-theme-color')
+    new Function(script)()
+    expect(document.documentElement.style.getPropertyValue('--app-surface-alpha')).toBe('0')
+    expect(document.documentElement.style.getPropertyValue('--app-glass-blur')).toBe('12px')
+
+    // Verify theme-init.js handles surfaceAlpha: 0 as well
+    document.documentElement.className = ''
+    document.documentElement.style.cssText = ''
+    delete document.documentElement.dataset.themeColor
+    const defaultStorage: Record<string, string> = {
+      cyrene_wallpaper_config: JSON.stringify({ enabled: true, surfaceAlpha: 0 }),
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => defaultStorage[k] ?? null,
+    })
+    const initScript = readFileSync(resolve(process.cwd(), 'src/theme/theme-init.js'), 'utf8')
+    new Function(initScript)()
+    expect(document.documentElement.classList.contains('custom-background')).toBe(true)
+    expect(document.documentElement.style.getPropertyValue('--app-surface-alpha')).toBe('0')
+  })
+
+  it('keeps .app-ambient free of hue-rotate distortion, visible in light mode, and supports custom-background descendant scroll sticky', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/theme.css'), 'utf8')
+    expect(css).not.toContain('hue-rotate(')
+    expect(css).not.toContain('--ambient-hue')
+    expect(css).toContain(".custom-background [data-scrolled='true'] .glass-sticky")
+    const lightBlock = css.match(/\.light\s*\{[\s\S]*?\}/)?.[0] ?? ''
+    const opacityMatch = lightBlock.match(/--ambient-opacity:\s*([0-9.]+)/)
+    expect(opacityMatch).toBeTruthy()
+    expect(Number(opacityMatch![1])).toBeGreaterThanOrEqual(0.15)
+  })
+
+  it('maintains reference-counted scroll lock, LIFO Escape stacking, and CommandPalette focus restoration', async () => {
+    const [drawerOpen, setDrawerOpen] = createSignal(true)
+    const [modalOpen, setModalOpen] = createSignal(true)
+    const [popOpen, setPopOpen] = createSignal(false)
+    const [cmdOpen, setCmdOpen] = createSignal(false)
+
+    const { getByRole } = render(() => (
+      <>
+        <button type="button" onClick={() => setCmdOpen(true)}>Launch Cmd</button>
+        <Drawer open={drawerOpen()} onClose={() => setDrawerOpen(false)} title="Base Drawer">
+          <span>Drawer Body</span>
+        </Drawer>
+        <Modal open={modalOpen()} onClose={() => setModalOpen(false)} title="Top Modal">
+          <Popover
+            open={popOpen()}
+            onOpenChange={setPopOpen}
+            trigger={<button type="button">Pop Trigger</button>}
+            content={
+              <Tooltip content="Nested tip">
+                <button type="button">Tip Trigger</button>
+              </Tooltip>
+            }
+          />
+        </Modal>
+        <CommandPalette
+          open={cmdOpen()}
+          onOpen={() => setCmdOpen(true)}
+          onClose={() => setCmdOpen(false)}
+          items={[{ id: 'a', label: 'Alpha', onSelect: () => {} }]}
+        />
+      </>
+    ))
+
+    expect(document.body.style.overflow).toBe('hidden')
+    // Closing underlying Drawer while Modal is still open must NOT unlock body scroll
+    setDrawerOpen(false)
+    expect(document.body.style.overflow).toBe('hidden')
+
+    const body = within(document.body)
+    setPopOpen(true)
+    await Promise.resolve()
+    const tipTrigger = body.getByRole('button', { name: 'Tip Trigger' })
+    fireEvent.mouseEnter(tipTrigger.parentElement!)
+    expect(body.getByRole('tooltip')).toBeTruthy()
+
+    // Escape closes in strict LIFO order: Tooltip -> Popover -> Modal
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(body.queryByRole('tooltip')).toBeNull()
+    expect(popOpen()).toBe(true)
+    expect(modalOpen()).toBe(true)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(popOpen()).toBe(false)
+    expect(modalOpen()).toBe(true)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(modalOpen()).toBe(false)
+    expect(document.body.style.overflow).toBe('')
+
+    // CommandPalette restores previous focus when dismissed with Escape
+    const launchBtn = getByRole('button', { name: 'Launch Cmd' })
+    launchBtn.focus()
+    fireEvent.click(launchBtn)
+    await Promise.resolve()
+    expect(body.getByRole('dialog')).toBeTruthy()
+    // IME composition Escape must not dismiss CommandPalette
+    fireEvent.keyDown(window, { key: 'Escape', isComposing: true })
+    expect(cmdOpen()).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(cmdOpen()).toBe(false)
+    expect(document.activeElement).toBe(launchBtn)
   })
 })

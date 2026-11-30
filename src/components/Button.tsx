@@ -99,6 +99,7 @@ export interface CopyButtonProps {
   resetAfterMs?: number
   onCopied?: (ok: boolean) => void
   class?: string
+  title?: string
   ariaLabel?: string
 }
 
@@ -106,8 +107,10 @@ export const CopyButton: Component<CopyButtonProps> = props => {
   const { messages } = useUILocale()
   const [copied, setCopied] = createSignal(false)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false
 
   onCleanup(() => {
+    disposed = true
     if (timer) clearTimeout(timer)
   })
 
@@ -115,14 +118,19 @@ export const CopyButton: Component<CopyButtonProps> = props => {
     e.stopPropagation()
     if (props.disabled) return
     const ok = await copyToClipboard(props.text)
+    if (disposed) return
     props.onCopied?.(ok)
     if (!ok) return
     setCopied(true)
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => setCopied(false), props.resetAfterMs ?? 1800)
+    timer = setTimeout(() => {
+      if (!disposed) setCopied(false)
+    }, props.resetAfterMs ?? 1800)
   }
 
   const labelText = () => (copied() ? (props.copiedLabel ?? messages().copied) : (props.label ?? messages().copy))
+  const iconTitle = () => (copied() ? (props.copiedLabel ?? messages().copied) : (props.title ?? props.ariaLabel ?? labelText()))
+  const iconAriaLabel = () => props.ariaLabel ?? (copied() ? labelText() : (props.title ?? labelText()))
 
   return (
     <Show
@@ -133,8 +141,8 @@ export const CopyButton: Component<CopyButtonProps> = props => {
           variant={props.variant ?? 'ghost'}
           disabled={props.disabled}
           onClick={handleCopy}
-          title={labelText()}
-          aria-label={props.ariaLabel ?? labelText()}
+          title={iconTitle()}
+          aria-label={iconAriaLabel()}
           class={props.class}
         >
           <Show when={copied()} fallback={<IconClipboard size={props.size === 'xs' ? 12 : 14} />}>
@@ -148,6 +156,7 @@ export const CopyButton: Component<CopyButtonProps> = props => {
         variant={props.variant ?? 'secondary'}
         disabled={props.disabled}
         onClick={handleCopy}
+        title={props.title}
         aria-label={props.ariaLabel ?? labelText()}
         class={props.class}
       >
