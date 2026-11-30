@@ -1,10 +1,11 @@
-import { type Component, type JSX, For, Show, createSignal, onCleanup, onMount } from 'solid-js'
+import { type Component, type JSX, For, Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { useUILocale } from '../locale'
 import { IconChevronLeft, IconChevronRight, IconMenu } from '../icons'
 import { IconButton } from './Button'
 import { Drawer, Tooltip } from './Overlay'
 
 export type AppShellBreakpoint = 'sm' | 'md' | 'lg' | 'xl'
+export type AppShellScrollMode = 'window' | 'content'
 
 export interface AppShellNavItem {
   id: string
@@ -39,12 +40,37 @@ export interface AppShellProps {
   breakpoint?: AppShellBreakpoint
   collapsible?: boolean
   defaultCollapsed?: boolean
+  collapsed?: boolean
+  onCollapsedChange?: (collapsed: boolean) => void
+  collapseStorageKey?: string
+  scrollMode?: AppShellScrollMode
   ambient?: boolean
   backgroundLayer?: JSX.Element
   transparent?: boolean
   class?: string
   contentClass?: string
   children?: JSX.Element
+}
+
+function readStoredCollapsed(key: string | undefined): boolean | undefined {
+  if (!key || typeof window === 'undefined') return undefined
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === 'true' || raw === '1') return true
+    if (raw === 'false' || raw === '0') return false
+  } catch {
+    // Ignore storage access restrictions
+  }
+  return undefined
+}
+
+function writeStoredCollapsed(key: string | undefined, value: boolean) {
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, String(value))
+  } catch {
+    // Ignore storage quota or security errors
+  }
 }
 
 const BREAKPOINT_CLASSES: Record<
@@ -79,12 +105,33 @@ const BREAKPOINT_CLASSES: Record<
 
 export const AppShell: Component<AppShellProps> = props => {
   const { messages } = useUILocale()
-  const [collapsed, setCollapsed] = createSignal(Boolean(props.defaultCollapsed))
+  const [internalCollapsed, setInternalCollapsed] = createSignal(
+    readStoredCollapsed(props.collapseStorageKey) ?? Boolean(props.defaultCollapsed),
+  )
   const [mobileOpen, setMobileOpen] = createSignal(false)
   const [scrolled, setScrolled] = createSignal(false)
   const bp = () => BREAKPOINT_CLASSES[props.breakpoint ?? 'lg']
+  const isCollapsed = () => (props.collapsed !== undefined ? Boolean(props.collapsed) : internalCollapsed())
+  const isContentScroll = () => props.scrollMode === 'content'
+  let mainRef: HTMLElement | undefined
 
-  onMount(() => {
+  function toggleCollapsed() {
+    const next = !isCollapsed()
+    if (props.collapsed === undefined) setInternalCollapsed(next)
+    writeStoredCollapsed(props.collapseStorageKey, next)
+    props.onCollapsedChange?.(next)
+  }
+
+  createEffect(() => {
+    if (isContentScroll()) {
+      const el = mainRef
+      if (!el) return
+      const onScroll = () => setScrolled(el.scrollTop > 8)
+      el.addEventListener('scroll', onScroll, { passive: true })
+      onScroll()
+      onCleanup(() => el.removeEventListener('scroll', onScroll))
+      return
+    }
     const onScroll = () => setScrolled(window.scrollY > 8)
     window.addEventListener('scroll', onScroll, { passive: true })
     onScroll()
@@ -198,7 +245,7 @@ export const AppShell: Component<AppShellProps> = props => {
   return (
     <div
       data-scrolled={scrolled() ? 'true' : undefined}
-      class={`relative min-h-screen ${props.transparent ? 'bg-transparent' : 'bg-bg'} text-text flex flex-col ${bp().root} ${props.class ?? ''}`}
+      class={`relative ${isContentScroll() ? 'h-dvh overflow-hidden' : 'min-h-screen'} ${props.transparent ? 'bg-transparent' : 'bg-bg'} text-text flex flex-col ${bp().root} ${props.class ?? ''}`}
     >
       <Show when={props.ambient}>
         <div class="app-ambient" aria-hidden="true" />
@@ -211,41 +258,41 @@ export const AppShell: Component<AppShellProps> = props => {
 
       {/* Desktop Sidebar */}
       <aside
-        class={`${bp().desktopSidebar} flex-col shrink-0 sticky top-0 h-screen app-sidebar z-30 transition-[width] duration-200 ease-(--ease-out-expo) ${
-          collapsed() ? 'w-16' : 'w-(--sidebar-w)'
+        class={`${bp().desktopSidebar} flex-col shrink-0 ${isContentScroll() ? 'h-full' : 'sticky top-0 h-screen'} app-sidebar z-30 transition-[width] duration-200 ease-(--ease-out-expo) ${
+          isCollapsed() ? 'w-16' : 'w-(--sidebar-w)'
         }`}
       >
         <div
           class={`shrink-0 flex border-b border-subtle/50 ${
-            collapsed()
+            isCollapsed()
               ? (props.collapsedBrand ? 'flex-col items-center gap-2 px-2 py-3' : 'items-center justify-center px-2 py-4')
               : 'items-center justify-between gap-2 px-3.5 py-4'
           }`}
         >
-          <Show when={!collapsed()} fallback={props.collapsedBrand}>
+          <Show when={!isCollapsed()} fallback={props.collapsedBrand}>
             <div class="min-w-0 flex-1">{props.brand}</div>
           </Show>
           <Show when={props.collapsible !== false}>
             <IconButton
               size="sm"
-              aria-label={collapsed() ? messages().expandSidebar : messages().collapseSidebar}
-              title={collapsed() ? messages().expandSidebar : messages().collapseSidebar}
-              onClick={() => setCollapsed(c => !c)}
+              aria-label={isCollapsed() ? messages().expandSidebar : messages().collapseSidebar}
+              title={isCollapsed() ? messages().expandSidebar : messages().collapseSidebar}
+              onClick={toggleCollapsed}
             >
-              {collapsed() ? <IconChevronRight size={14} /> : <IconChevronLeft size={14} />}
+              {isCollapsed() ? <IconChevronRight size={14} /> : <IconChevronLeft size={14} />}
             </IconButton>
           </Show>
         </div>
 
-        {renderNavList(collapsed)}
+        {renderNavList(isCollapsed)}
 
-        <Show when={props.sidebarFooter && !collapsed()}>
+        <Show when={props.sidebarFooter && !isCollapsed()}>
           <div class="shrink-0 px-3 py-3 border-t border-subtle/50">{props.sidebarFooter}</div>
         </Show>
       </aside>
 
       {/* Mobile Header */}
-      <header class={`${bp().mobileHeader} sticky top-0 z-30 glass-sticky border-b border-glass-border px-4 py-2.5 flex items-center justify-between gap-3`}>
+      <header class={`${bp().mobileHeader} shrink-0 sticky top-0 z-30 glass-sticky border-b border-glass-border px-4 py-2.5 flex items-center justify-between gap-3`}>
         <div class="flex items-center gap-2.5 min-w-0">
           <IconButton
             size="sm"
@@ -275,7 +322,10 @@ export const AppShell: Component<AppShellProps> = props => {
       </Drawer>
 
       {/* Main Content */}
-      <main class={`relative z-10 flex-1 min-w-0 ${props.contentClass ?? 'p-4 sm:p-6'}`}>
+      <main
+        ref={mainRef}
+        class={`relative z-10 flex-1 min-w-0 ${isContentScroll() ? 'min-h-0 overflow-y-auto' : ''} ${props.contentClass ?? 'p-4 sm:p-6'}`}
+      >
         <Show when={props.topBar}>
           <div
             class={`${bp().desktopTopBar} items-center justify-end gap-2 mb-4 ${

@@ -1,4 +1,22 @@
+import { createSignal } from 'solid-js'
 import { isComposingEvent } from './dom'
+
+const [saveBarCount, setSaveBarCount] = createSignal(0)
+
+export function hasActiveSaveBar(): boolean {
+  return saveBarCount() > 0
+}
+
+/** Tracks mounted active SaveBars so BackToTop can shift upward cleanly without overlap. */
+export function registerActiveSaveBar(): () => void {
+  setSaveBarCount(c => c + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    setSaveBarCount(c => Math.max(0, c - 1))
+  }
+}
 
 let lockCount = 0
 let savedOverflow = ''

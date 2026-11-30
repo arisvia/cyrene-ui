@@ -10,6 +10,7 @@ import {
   onCleanup,
   onMount,
 } from 'solid-js'
+import { hasActiveSaveBar, registerActiveSaveBar } from '../lib/overlayStack'
 import { useUILocale } from '../locale'
 import { IconCheck, IconChevronLeft, IconChevronRight, IconChevronUp } from '../icons'
 import { Button, IconButton } from './Button'
@@ -35,7 +36,11 @@ export const BackToTop: Component<BackToTopProps> = props => {
 
   return (
     <Show when={visible()}>
-      <div class={`fixed bottom-6 right-6 z-30 animate-fade-in pointer-events-auto ${props.class ?? ''}`}>
+      <div
+        class={`fixed right-6 z-30 animate-fade-in pointer-events-auto transition-[bottom] duration-200 ${
+          hasActiveSaveBar() ? 'bottom-22' : 'bottom-6'
+        } ${props.class ?? ''}`}
+      >
         <IconButton
           size="lg"
           variant="secondary"
@@ -67,6 +72,7 @@ export const SaveBar: Component<SaveBarProps> = props => {
 
   createEffect(() => {
     if (!props.show) return
+    const releaseSaveBar = registerActiveSaveBar()
     const handleKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
@@ -76,7 +82,10 @@ export const SaveBar: Component<SaveBarProps> = props => {
       }
     }
     window.addEventListener('keydown', handleKey)
-    onCleanup(() => window.removeEventListener('keydown', handleKey))
+    onCleanup(() => {
+      releaseSaveBar()
+      window.removeEventListener('keydown', handleKey)
+    })
   })
 
   return (
@@ -246,13 +255,18 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
   const isMd = () => props.size === 'md'
   const tabMap = new Map<T, HTMLButtonElement>()
 
-  function moveFocus(currentIdx: number, delta: number) {
+  function selectEnabled(targetPos: 'first' | 'last' | number, currentIdx?: number) {
     const enabled = props.items
       .map((item, idx) => (!item.disabled ? idx : -1))
       .filter(i => i >= 0)
     if (enabled.length === 0) return
-    const pos = enabled.indexOf(currentIdx)
-    const nextIdx = enabled[(pos + delta + enabled.length) % enabled.length]
+    let nextIdx: number
+    if (targetPos === 'first') nextIdx = enabled[0]
+    else if (targetPos === 'last') nextIdx = enabled[enabled.length - 1]
+    else {
+      const pos = enabled.indexOf(currentIdx ?? -1)
+      nextIdx = pos < 0 ? enabled[0] : enabled[(pos + targetPos + enabled.length) % enabled.length]
+    }
     const nextItem = props.items[nextIdx]
     if (nextItem) {
       props.onChange(nextItem.value)
@@ -292,10 +306,16 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
               onKeyDown={e => {
                 if (e.key === 'ArrowRight') {
                   e.preventDefault()
-                  moveFocus(idx(), 1)
+                  selectEnabled(1, idx())
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault()
-                  moveFocus(idx(), -1)
+                  selectEnabled(-1, idx())
+                } else if (e.key === 'Home') {
+                  e.preventDefault()
+                  selectEnabled('first')
+                } else if (e.key === 'End') {
+                  e.preventDefault()
+                  selectEnabled('last')
                 }
               }}
               class={`ui-control inline-flex items-center gap-1.5 whitespace-nowrap font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${

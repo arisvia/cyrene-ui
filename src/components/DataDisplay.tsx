@@ -1,4 +1,4 @@
-import { type Accessor, type Component, type JSX, type Setter, For, Show, createMemo, createSignal, untrack } from 'solid-js'
+import { type Accessor, type Component, type JSX, type Setter, For, Show, createMemo, createSignal, createUniqueId, untrack } from 'solid-js'
 import { useUILocale } from '../locale'
 import { IconArrowUpDown, IconChevronDown, IconChevronUp } from '../icons'
 import { CopyButton } from './Button'
@@ -20,16 +20,23 @@ export interface TableProps<T> {
   loading?: boolean
   skeletonRows?: number
   emptyMessage?: string
+  emptyState?: JSX.Element
   sortBy?: string
   sortDir?: 'asc' | 'desc'
   onSort?: (key: string, nextDir: 'asc' | 'desc') => void
   compact?: boolean
+  stickyHeader?: boolean
+  maxHeight?: string
+  selectedKey?: string | number
+  isRowSelected?: (row: T, index: number) => boolean
   onRowClick?: (row: T) => void
   class?: string
 }
 
 interface KeyedRow<T> {
   key: string | number
+  rawKey: Accessor<string | number>
+  setRawKey: Setter<string | number>
   row: Accessor<T>
   setRow: Setter<T>
   index: Accessor<number>
@@ -46,6 +53,12 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
     return 'text-left'
   }
 
+  const resolveKey = (item: T, idx: number): string | number => {
+    const kf = props.keyField
+    if (!kf) return idx
+    return typeof kf === 'function' ? kf(item, idx) : (item[kf] as string | number)
+  }
+
   const keyedEntries = createMemo<KeyedRow<T>[]>(prev => {
     const kf = props.keyField
     if (!kf) return []
@@ -53,7 +66,8 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
     const nextEntries: KeyedRow<T>[] = []
     const seen = new Set<string | number>()
     props.data.forEach((item, idx) => {
-      let key = typeof kf === 'function' ? kf(item, idx) : (item[kf] as string | number)
+      const baseKey = resolveKey(item, idx)
+      let key = baseKey
       if (seen.has(key)) key = `${String(key)}#${idx}`
       seen.add(key)
       const existing = prevMap.get(key)
@@ -61,12 +75,14 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
         untrack(() => {
           existing.setRow(() => item)
           existing.setIndex(idx)
+          existing.setRawKey(baseKey)
         })
         nextEntries.push(existing)
       } else {
         const [row, setRow] = createSignal<T>(item)
         const [index, setIndex] = createSignal<number>(idx)
-        nextEntries.push({ key, row, setRow, index, setIndex })
+        const [rawKey, setRawKey] = createSignal<string | number>(baseKey)
+        nextEntries.push({ key, rawKey, setRawKey, row, setRow, index, setIndex })
       }
     })
     return nextEntries
@@ -76,40 +92,59 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
     target instanceof HTMLElement &&
     Boolean(target.closest('button, a[href], input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"]'))
 
-  const renderRow = (getRow: () => T, getIdx: () => number) => (
-    <tr
-      tabIndex={props.onRowClick ? 0 : undefined}
-      onClick={e => {
-        if (!props.onRowClick || isInteractiveTarget(e.target)) return
-        props.onRowClick(getRow())
-      }}
-      onKeyDown={e => {
-        if (!props.onRowClick || e.target !== e.currentTarget) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
+  const hasSelectionMode = () => Boolean(props.isRowSelected) || props.selectedKey !== undefined
+
+  const renderRow = (getRow: () => T, getIdx: () => number, getKey: () => string | number) => {
+    const isSelected = () =>
+      props.isRowSelected
+        ? props.isRowSelected(getRow(), getIdx())
+        : props.selectedKey !== undefined && getKey() === props.selectedKey
+
+    return (
+      <tr
+        tabIndex={props.onRowClick ? 0 : undefined}
+        aria-selected={hasSelectionMode() ? isSelected() : undefined}
+        onClick={e => {
+          if (!props.onRowClick || isInteractiveTarget(e.target)) return
           props.onRowClick(getRow())
-        }
-      }}
-      class={`transition-colors ${
-        props.onRowClick
-          ? 'hover:bg-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40'
-          : 'hover:bg-hover/50'
-      }`}
-    >
-      <For each={props.columns}>
-        {col => (
-          <td class={`${pad()} text-foreground ${alignClass(col.align)}`}>
-            {col.cell(getRow(), getIdx())}
-          </td>
-        )}
-      </For>
-    </tr>
-  )
+        }}
+        onKeyDown={e => {
+          if (!props.onRowClick || e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            props.onRowClick(getRow())
+          }
+        }}
+        class={`transition-colors ${
+          isSelected()
+            ? 'bg-accent/10 hover:bg-accent/15'
+            : props.onRowClick
+              ? 'hover:bg-hover'
+              : 'hover:bg-hover/50'
+        } ${
+          props.onRowClick
+            ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40'
+            : ''
+        }`}
+      >
+        <For each={props.columns}>
+          {col => (
+            <td class={`${pad()} text-foreground ${alignClass(col.align)}`}>
+              {col.cell(getRow(), getIdx())}
+            </td>
+          )}
+        </For>
+      </tr>
+    )
+  }
 
   return (
-    <div class={`w-full overflow-x-auto rounded-card glass-card ${props.class ?? ''}`}>
+    <div
+      style={props.maxHeight ? { 'max-height': props.maxHeight } : undefined}
+      class={`w-full overflow-x-auto ${props.maxHeight ? 'overflow-y-auto' : ''} rounded-card glass-card ${props.class ?? ''}`}
+    >
       <table class="w-full border-collapse text-xs">
-        <thead>
+        <thead class={props.stickyHeader ? 'sticky top-0 z-10 bg-surface/95 backdrop-blur-md' : undefined}>
           <tr class="border-b border-subtle bg-surface-inset/60 text-faint">
             <For each={props.columns}>
               {col => {
@@ -173,7 +208,12 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
               fallback={
                 <tr>
                   <td colSpan={props.columns.length}>
-                    <Empty message={props.emptyMessage ?? messages().noData} class="py-8" />
+                    <Show
+                      when={props.emptyState !== undefined}
+                      fallback={<Empty message={props.emptyMessage ?? messages().noData} class="py-8" />}
+                    >
+                      {props.emptyState}
+                    </Show>
                   </td>
                 </tr>
               }
@@ -182,12 +222,12 @@ export function Table<T>(props: TableProps<T>): JSX.Element {
                 when={props.keyField}
                 fallback={
                   <For each={props.data}>
-                    {(row, idx) => renderRow(() => row, idx)}
+                    {(row, idx) => renderRow(() => row, idx, idx)}
                   </For>
                 }
               >
                 <For each={keyedEntries()}>
-                  {entry => renderRow(entry.row, entry.index)}
+                  {entry => renderRow(entry.row, entry.index, entry.rawKey)}
                 </For>
               </Show>
             </Show>
@@ -251,32 +291,44 @@ export interface AccordionProps {
   items: AccordionItem[]
   multiple?: boolean
   defaultOpen?: string[]
+  openIds?: string[]
+  onOpenChange?: (ids: string[]) => void
   class?: string
 }
 
 export const Accordion: Component<AccordionProps> = props => {
-  const [openIds, setOpenIds] = createSignal<string[]>(props.defaultOpen ?? [])
+  const [internalOpen, setInternalOpen] = createSignal<string[]>(props.defaultOpen ?? [])
+  const baseId = createUniqueId()
 
-  const isOpen = (id: string) => openIds().includes(id)
+  const currentOpen = () => props.openIds ?? internalOpen()
+  const isOpen = (id: string) => currentOpen().includes(id)
 
   function toggle(id: string) {
-    setOpenIds(prev => {
-      if (prev.includes(id)) return prev.filter(item => item !== id)
-      return props.multiple ? [...prev, id] : [id]
-    })
+    const prev = currentOpen()
+    const next = prev.includes(id)
+      ? prev.filter(item => item !== id)
+      : props.multiple
+        ? [...prev, id]
+        : [id]
+    if (props.openIds === undefined) setInternalOpen(next)
+    props.onOpenChange?.(next)
   }
 
   return (
     <div class={`divide-y divide-subtle rounded-card glass-card overflow-hidden ${props.class ?? ''}`}>
       <For each={props.items}>
-        {item => {
+        {(item, idx) => {
           const expanded = () => isOpen(item.id)
+          const triggerId = () => `${baseId}-trigger-${idx()}`
+          const panelId = () => `${baseId}-panel-${idx()}`
           return (
             <div>
               <button
+                id={triggerId()}
                 type="button"
                 disabled={item.disabled}
                 aria-expanded={expanded()}
+                aria-controls={expanded() ? panelId() : undefined}
                 onClick={() => !item.disabled && toggle(item.id)}
                 class="ui-control w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -297,7 +349,12 @@ export const Accordion: Component<AccordionProps> = props => {
                 />
               </button>
               <Show when={expanded()}>
-                <div class="px-4 pb-3.5 pt-1 text-xs text-muted leading-relaxed animate-fade-in">
+                <div
+                  id={panelId()}
+                  role="region"
+                  aria-labelledby={triggerId()}
+                  class="px-4 pb-3.5 pt-1 text-xs text-muted leading-relaxed animate-fade-in"
+                >
                   {item.content}
                 </div>
               </Show>

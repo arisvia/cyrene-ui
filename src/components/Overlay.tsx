@@ -20,6 +20,8 @@ export interface ModalProps {
   title?: string
   header?: JSX.Element
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
+  closeOnBackdrop?: boolean
+  closeOnEscape?: boolean
   class?: string
   bodyClass?: string
   footer?: JSX.Element
@@ -43,31 +45,32 @@ function getFocusable(root: HTMLElement | undefined): HTMLElement[] {
   )
 }
 
-export const Modal: Component<ModalProps> = props => {
-  const [panel, setPanel] = createSignal<HTMLDivElement>()
-  const { messages } = useUILocale()
-
+function setupDialogFocus(
+  open: () => boolean,
+  panel: () => HTMLDivElement | undefined,
+  onEscape: () => void,
+) {
   createEffect(() => {
-    if (!props.open) return
+    if (!open()) return
     const previousFocus = document.activeElement
     const releaseScroll = acquireScrollLock()
-    const popEscape = pushEscapeHandler(() => props.onClose())
+    const popEscape = pushEscapeHandler(onEscape)
     let active = true
 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (e.key === 'Tab') {
-        const elements = getFocusable(panel())
+        const panelEl = panel()
+        const elements = getFocusable(panelEl)
         const first = elements[0]
         const last = elements[elements.length - 1]
-        if (!first || !panel()?.contains(document.activeElement)) {
+        if (!first || !panelEl?.contains(document.activeElement)) {
           e.preventDefault()
-          const target = (e.shiftKey ? last : first) ?? panel()
-          target?.focus()
-        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panel())) {
+          ;((e.shiftKey ? last : first) ?? panelEl)?.focus()
+        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panelEl)) {
           e.preventDefault()
           last?.focus()
-        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel())) {
+        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panelEl)) {
           e.preventDefault()
           first.focus()
         }
@@ -87,6 +90,19 @@ export const Modal: Component<ModalProps> = props => {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
     })
   })
+}
+
+export const Modal: Component<ModalProps> = props => {
+  const [panel, setPanel] = createSignal<HTMLDivElement>()
+  const { messages } = useUILocale()
+
+  setupDialogFocus(
+    () => props.open,
+    panel,
+    () => {
+      if (props.closeOnEscape !== false) props.onClose()
+    },
+  )
 
   const maxWClass = () => {
     if (props.size === '2xl') return 'max-w-2xl'
@@ -105,7 +121,9 @@ export const Modal: Component<ModalProps> = props => {
             tabIndex={-1}
             aria-label={messages().close}
             class="absolute inset-0 w-full h-full bg-overlay backdrop-blur-md animate-fade-in border-none cursor-default"
-            onClick={props.onClose}
+            onClick={() => {
+              if (props.closeOnBackdrop !== false) props.onClose()
+            }}
           />
           <div
             ref={setPanel}
@@ -148,6 +166,8 @@ export interface DrawerProps {
   footer?: JSX.Element
   side?: 'right' | 'left'
   size?: 'sm' | 'md' | 'lg'
+  closeOnBackdrop?: boolean
+  closeOnEscape?: boolean
   class?: string
   bodyClass?: string
   onClose: () => void
@@ -159,46 +179,13 @@ export const Drawer: Component<DrawerProps> = props => {
   const { messages } = useUILocale()
   const side = () => props.side ?? 'right'
 
-  createEffect(() => {
-    if (!props.open) return
-    const previousFocus = document.activeElement
-    const releaseScroll = acquireScrollLock()
-    const popEscape = pushEscapeHandler(() => props.onClose())
-    let active = true
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if (e.key === 'Tab') {
-        const elements = getFocusable(panel())
-        const first = elements[0]
-        const last = elements[elements.length - 1]
-        if (!first || !panel()?.contains(document.activeElement)) {
-          e.preventDefault()
-          ;((e.shiftKey ? last : first) ?? panel())?.focus()
-        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === panel())) {
-          e.preventDefault()
-          last?.focus()
-        } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === panel())) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-
-    document.addEventListener('keydown', onKey)
-
-    queueMicrotask(() => {
-      if (active) (getFocusable(panel())[0] ?? panel())?.focus()
-    })
-
-    onCleanup(() => {
-      active = false
-      document.removeEventListener('keydown', onKey)
-      popEscape()
-      releaseScroll()
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
-    })
-  })
+  setupDialogFocus(
+    () => props.open,
+    panel,
+    () => {
+      if (props.closeOnEscape !== false) props.onClose()
+    },
+  )
 
   const widthClass = () => {
     if (props.size === 'lg') return 'max-w-2xl'
@@ -215,7 +202,9 @@ export const Drawer: Component<DrawerProps> = props => {
             tabIndex={-1}
             aria-label={messages().close}
             class="absolute inset-0 w-full h-full bg-overlay backdrop-blur-md animate-fade-in border-none cursor-default"
-            onClick={props.onClose}
+            onClick={() => {
+              if (props.closeOnBackdrop !== false) props.onClose()
+            }}
           />
           <div
             ref={setPanel}
@@ -564,7 +553,50 @@ function computeMenuStyle(
   }
 }
 
+function restoreTriggerFocus(container: HTMLElement | undefined, previousFocus: Element | null) {
+  if (previousFocus instanceof HTMLElement && previousFocus.isConnected && container?.contains(previousFocus)) {
+    previousFocus.focus()
+    return
+  }
+  const target = getFocusable(container)[0]
+  if (target?.isConnected) target.focus()
+}
+
+function handleMenuKeyDown(
+  e: KeyboardEvent,
+  items: DropdownItem[],
+  activeIdx: number,
+  setActiveIdx: (idx: number) => void,
+  onActivate: (item: DropdownItem) => void,
+) {
+  const valid = items
+    .map((item, idx) => (!item.divider && !item.disabled ? idx : -1))
+    .filter(idx => idx >= 0)
+  if (valid.length === 0) return
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    const pos = valid.indexOf(activeIdx)
+    setActiveIdx(pos < 0 ? valid[0] : valid[(pos + 1) % valid.length])
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    const pos = valid.indexOf(activeIdx)
+    setActiveIdx(pos < 0 ? valid[valid.length - 1] : valid[(pos - 1 + valid.length) % valid.length])
+  } else if (e.key === 'Home') {
+    e.preventDefault()
+    setActiveIdx(valid[0])
+  } else if (e.key === 'End') {
+    e.preventDefault()
+    setActiveIdx(valid[valid.length - 1])
+  } else if (e.key === 'Enter' && activeIdx >= 0) {
+    e.preventDefault()
+    const item = items[activeIdx]
+    if (item && !item.disabled && !item.divider) onActivate(item)
+  }
+}
+
 const MenuPanel: Component<{
+  menuId: string
   items: DropdownItem[]
   activeIdx: number
   ariaLabel?: string
@@ -572,57 +604,78 @@ const MenuPanel: Component<{
   onHoverIdx: (idx: number) => void
   onSelectItem: (item: DropdownItem) => void
   refCallback: (el: HTMLDivElement) => void
-}> = props => (
-  <div
-    ref={props.refCallback}
-    role="menu"
-    aria-label={props.ariaLabel ?? 'Menu'}
-    style={props.style}
-    class="rounded-xl glass-float p-1.5 flex flex-col gap-0.5 overflow-y-auto shadow-xl animate-fade-in"
-  >
-    <For each={props.items}>
-      {(item, idx) => (
-        <Show
-          when={!item.divider}
-          fallback={<div role="separator" class="my-1 border-t border-subtle/60" />}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            onMouseEnter={() => !item.disabled && props.onHoverIdx(idx())}
-            onClick={e => {
-              e.stopPropagation()
-              if (!item.disabled) props.onSelectItem(item)
-            }}
-            class={`ui-control w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              item.danger
-                ? 'text-danger hover:bg-danger/10'
-                : props.activeIdx === idx()
-                  ? 'bg-hover text-foreground'
-                  : 'text-text hover:bg-hover'
-            }`}
+}> = props => {
+  let listEl: HTMLDivElement | undefined
+
+  createEffect(() => {
+    const idx = props.activeIdx
+    if (idx < 0 || !listEl) return
+    const activeEl = listEl.querySelector(`[id="${props.menuId}-item-${idx}"]`)
+    if (activeEl instanceof HTMLElement && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest' })
+    }
+  })
+
+  return (
+    <div
+      id={props.menuId}
+      ref={el => {
+        listEl = el
+        props.refCallback(el)
+      }}
+      role="menu"
+      tabIndex={-1}
+      aria-label={props.ariaLabel ?? 'Menu'}
+      aria-activedescendant={props.activeIdx >= 0 ? `${props.menuId}-item-${props.activeIdx}` : undefined}
+      style={props.style}
+      class="rounded-xl glass-float p-1.5 flex flex-col gap-0.5 overflow-y-auto shadow-xl animate-fade-in"
+    >
+      <For each={props.items}>
+        {(item, idx) => (
+          <Show
+            when={!item.divider}
+            fallback={<div role="separator" class="my-1 border-t border-subtle/60" />}
           >
-            <span class="flex items-center gap-2 min-w-0">
-              <Show when={item.icon}>
-                <span class="shrink-0 opacity-80">{item.icon}</span>
+            <button
+              id={`${props.menuId}-item-${idx()}`}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onMouseEnter={() => !item.disabled && props.onHoverIdx(idx())}
+              onClick={e => {
+                e.stopPropagation()
+                if (!item.disabled) props.onSelectItem(item)
+              }}
+              class={`ui-control w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                item.danger
+                  ? 'text-danger hover:bg-danger/10'
+                  : props.activeIdx === idx()
+                    ? 'bg-hover text-foreground'
+                    : 'text-text hover:bg-hover'
+              }`}
+            >
+              <span class="flex items-center gap-2 min-w-0">
+                <Show when={item.icon}>
+                  <span class="shrink-0 opacity-80">{item.icon}</span>
+                </Show>
+                <span class="truncate font-medium">{item.label}</span>
+              </span>
+              <Show when={item.shortcut}>
+                <span class="font-mono text-[10px] text-faint shrink-0">{item.shortcut}</span>
               </Show>
-              <span class="truncate font-medium">{item.label}</span>
-            </span>
-            <Show when={item.shortcut}>
-              <span class="font-mono text-[10px] text-faint shrink-0">{item.shortcut}</span>
-            </Show>
-          </button>
-        </Show>
-      )}
-    </For>
-  </div>
-)
+            </button>
+          </Show>
+        )}
+      </For>
+    </div>
+  )
+}
 
 export interface DropdownProps {
   trigger: JSX.Element
   items: DropdownItem[]
   align?: 'left' | 'right'
+  disabled?: boolean
   class?: string
   ariaLabel?: string
 }
@@ -631,6 +684,7 @@ export const Dropdown: Component<DropdownProps> = props => {
   const [open, setOpen] = createSignal(false)
   const [activeIdx, setActiveIdx] = createSignal(-1)
   const [menuStyle, setMenuStyle] = createSignal<Record<string, string>>({})
+  const menuId = createUniqueId()
   let rootRef: HTMLDivElement | undefined
   let menuRef: HTMLDivElement | undefined
 
@@ -652,9 +706,10 @@ export const Dropdown: Component<DropdownProps> = props => {
     )
   }
 
-  function openMenu() {
+  function openMenu(initialIdx?: number) {
+    if (props.disabled) return
     updatePosition()
-    setActiveIdx(actionableIndices()[0] ?? -1)
+    setActiveIdx(initialIdx !== undefined ? initialIdx : (actionableIndices()[0] ?? -1))
     setOpen(true)
   }
 
@@ -664,7 +719,12 @@ export const Dropdown: Component<DropdownProps> = props => {
   }
 
   createEffect(() => {
+    if (props.disabled && open()) closeMenu()
+  })
+
+  createEffect(() => {
     if (!open()) return
+    const previousFocus = document.activeElement
     updatePosition()
     queueMicrotask(() => {
       if (open()) updatePosition()
@@ -676,28 +736,20 @@ export const Dropdown: Component<DropdownProps> = props => {
       closeMenu()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      const valid = actionableIndices()
-      if (e.key === 'ArrowDown' && valid.length > 0) {
-        e.preventDefault()
-        const pos = valid.indexOf(activeIdx())
-        setActiveIdx(valid[(pos + 1) % valid.length])
-      } else if (e.key === 'ArrowUp' && valid.length > 0) {
-        e.preventDefault()
-        const pos = valid.indexOf(activeIdx())
-        setActiveIdx(valid[(pos - 1 + valid.length) % valid.length])
-      } else if (e.key === 'Enter' && activeIdx() >= 0) {
-        e.preventDefault()
-        const item = props.items[activeIdx()]
+      handleMenuKeyDown(e, props.items, activeIdx(), setActiveIdx, item => {
         closeMenu()
-        item?.onSelect?.()
-      }
+        item.onSelect?.()
+      })
     }
     const onReposition = (e: Event) => {
       if (!open()) return
       if (e.type === 'scroll' && e.target instanceof Node && menuRef?.contains(e.target)) return
       updatePosition()
     }
-    const popEscape = pushEscapeHandler(closeMenu)
+    const popEscape = pushEscapeHandler(() => {
+      closeMenu()
+      restoreTriggerFocus(rootRef, previousFocus)
+    })
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('resize', onReposition)
@@ -715,12 +767,30 @@ export const Dropdown: Component<DropdownProps> = props => {
     <div
       ref={rootRef}
       class={`relative inline-flex ${props.class ?? ''}`}
-      onClick={() => (open() ? closeMenu() : openMenu())}
+      onClick={() => {
+        if (props.disabled) return
+        if (open()) closeMenu()
+        else openMenu()
+      }}
+      onKeyDown={e => {
+        if (props.disabled || open()) return
+        const valid = actionableIndices()
+        if (e.key === 'ArrowDown') {
+          e.preventDefault()
+          e.stopPropagation()
+          openMenu(valid[0] ?? -1)
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault()
+          e.stopPropagation()
+          openMenu(valid[valid.length - 1] ?? -1)
+        }
+      }}
     >
       {props.trigger}
       <Show when={open()}>
         <Portal>
           <MenuPanel
+            menuId={menuId}
             refCallback={el => { menuRef = el }}
             items={props.items}
             activeIdx={activeIdx()}
@@ -744,6 +814,7 @@ export interface PopoverProps {
   children?: JSX.Element | ((close: () => void) => JSX.Element)
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  disabled?: boolean
   placement?: 'bottom' | 'top'
   align?: 'left' | 'right' | 'center'
   width?: number | string
@@ -807,7 +878,12 @@ export const Popover: Component<PopoverProps> = props => {
   }
 
   createEffect(() => {
+    if (props.disabled && isOpen() && props.open === undefined) setInternalOpen(false)
+  })
+
+  createEffect(() => {
     if (!isOpen()) return
+    const previousFocus = document.activeElement
     updatePosition()
     queueMicrotask(() => {
       if (isOpen()) updatePosition()
@@ -831,7 +907,10 @@ export const Popover: Component<PopoverProps> = props => {
       if (e.type === 'scroll' && e.target instanceof Node && panelRef?.contains(e.target)) return
       updatePosition()
     }
-    const popEscape = pushEscapeHandler(close)
+    const popEscape = pushEscapeHandler(() => {
+      close()
+      restoreTriggerFocus(rootRef, previousFocus)
+    })
     window.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('resize', onReposition)
     window.addEventListener('scroll', onReposition, true)
@@ -854,6 +933,7 @@ export const Popover: Component<PopoverProps> = props => {
       ref={rootRef}
       class={`relative inline-flex ${props.class ?? ''}`}
       onClick={() => {
+        if (props.disabled) return
         if (!isOpen()) updatePosition()
         setOpenState(!isOpen())
       }}
@@ -889,6 +969,7 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
   const [open, setOpen] = createSignal(false)
   const [activeIdx, setActiveIdx] = createSignal(-1)
   const [menuStyle, setMenuStyle] = createSignal<Record<string, string>>({})
+  const menuId = createUniqueId()
   let menuRef: HTMLDivElement | undefined
   let lastPoint = { x: 0, y: 0 }
 
@@ -934,21 +1015,10 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
       closeMenu()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      const valid = actionableIndices()
-      if (e.key === 'ArrowDown' && valid.length > 0) {
-        e.preventDefault()
-        const pos = valid.indexOf(activeIdx())
-        setActiveIdx(valid[(pos + 1) % valid.length])
-      } else if (e.key === 'ArrowUp' && valid.length > 0) {
-        e.preventDefault()
-        const pos = valid.indexOf(activeIdx())
-        setActiveIdx(valid[(pos - 1 + valid.length) % valid.length])
-      } else if (e.key === 'Enter' && activeIdx() >= 0) {
-        e.preventDefault()
-        const item = props.items[activeIdx()]
+      handleMenuKeyDown(e, props.items, activeIdx(), setActiveIdx, item => {
         closeMenu()
-        item?.onSelect?.()
-      }
+        item.onSelect?.()
+      })
     }
     const popEscape = pushEscapeHandler(closeMenu)
     window.addEventListener('pointerdown', onPointerDown)
@@ -968,6 +1038,7 @@ export const ContextMenu: Component<ContextMenuProps> = props => {
       <Show when={open()}>
         <Portal>
           <MenuPanel
+            menuId={menuId}
             refCallback={el => { menuRef = el }}
             items={props.items}
             activeIdx={activeIdx()}

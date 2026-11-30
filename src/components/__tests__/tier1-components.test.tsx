@@ -10,6 +10,7 @@ import {
   ContextMenu,
   Drawer,
   Dropdown,
+  FormField,
   InfoTip,
   Modal,
   MultiSelect,
@@ -537,5 +538,268 @@ describe('CommandPalette & AppShell & Theme Init', () => {
 
     fireEvent.scroll(document)
     expect(anchorSpy.mock.calls.length).toBeGreaterThan(callsAfterOpen)
+  })
+})
+
+describe('Phase 2 Overlay guards, menu accessibility, MultiSelect & AppShell enhancements', () => {
+  it('enforces closeOnBackdrop/closeOnEscape and nested Escape barriers on Modal and Drawer', () => {
+    const [baseOpen, setBaseOpen] = createSignal(true)
+    const [topModalOpen, setTopModalOpen] = createSignal(true)
+    const [drawerOpen, setDrawerOpen] = createSignal(false)
+
+    render(() => (
+      <>
+        <Modal open={baseOpen()} onClose={() => setBaseOpen(false)} title="Base">
+          <p>Base body</p>
+        </Modal>
+        <Modal
+          open={topModalOpen()}
+          closeOnBackdrop={false}
+          closeOnEscape={false}
+          onClose={() => setTopModalOpen(false)}
+          title="Guarded"
+        >
+          <p>Must confirm</p>
+        </Modal>
+        <Drawer
+          open={drawerOpen()}
+          closeOnBackdrop={false}
+          closeOnEscape={false}
+          onClose={() => setDrawerOpen(false)}
+          title="GuardedDrawer"
+        >
+          <p>Drawer content</p>
+        </Drawer>
+      </>
+    ))
+
+    const body = within(document.body)
+    const topDialog = body.getByRole('dialog', { name: 'Guarded' })
+    const topBackdrop = topDialog.previousElementSibling as HTMLButtonElement
+    fireEvent.click(topBackdrop)
+    expect(topModalOpen()).toBe(true)
+
+    // Escape on top guarded modal must NOT leak through to underlying Base modal
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(topModalOpen()).toBe(true)
+    expect(baseOpen()).toBe(true)
+
+    // Explicit header close button still closes guarded modal, then Escape closes Base modal
+    fireEvent.click(within(topDialog).getByRole('button', { name: '关闭' }))
+    expect(topModalOpen()).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(baseOpen()).toBe(false)
+
+    setDrawerOpen(true)
+    const drawerDialog = body.getByRole('dialog', { name: 'GuardedDrawer' })
+    fireEvent.click(drawerDialog.previousElementSibling as HTMLElement)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(drawerOpen()).toBe(true)
+  })
+
+  it('supports Dropdown/ContextMenu disabled, Home/End, aria-activedescendant, scrollIntoView & trigger focus restore, plus Popover disabled/focus restore', async () => {
+    const onFirst = vi.fn()
+    const onLast = vi.fn()
+    const [dropDisabled, setDropDisabled] = createSignal(true)
+    const [popDisabled, setPopDisabled] = createSignal(true)
+
+    const { getByRole, getByText } = render(() => (
+      <div>
+        <Dropdown
+          disabled={dropDisabled()}
+          trigger={<button type="button">MenuTrigger</button>}
+          items={[
+            { label: 'Disabled Top', disabled: true, onSelect: () => {} },
+            { label: 'First', onSelect: onFirst },
+            { label: 'Second', onSelect: () => {} },
+            { label: 'Last', onSelect: onLast },
+            { label: 'Disabled End', disabled: true, onSelect: () => {} },
+          ]}
+        />
+        <ContextMenu
+          items={[
+            { label: 'Ctx One', onSelect: onFirst },
+            { label: 'Ctx Two', onSelect: onLast },
+          ]}
+        >
+          <div>ContextZone</div>
+        </ContextMenu>
+        <Popover
+          disabled={popDisabled()}
+          trigger={<button type="button">PopTrigger</button>}
+          content={<div>Popover Body</div>}
+        />
+      </div>
+    ))
+
+    const body = within(document.body)
+    const menuTrigger = getByRole('button', { name: 'MenuTrigger' })
+    fireEvent.click(menuTrigger)
+    expect(body.queryByRole('menu')).toBeNull()
+    menuTrigger.focus()
+    fireEvent.keyDown(menuTrigger, { key: 'ArrowDown' })
+    expect(body.queryByRole('menu')).toBeNull()
+
+    setDropDisabled(false)
+    fireEvent.keyDown(menuTrigger, { key: 'ArrowDown' })
+    await Promise.resolve()
+    const menu = body.getByRole('menu')
+    const menuItems = body.getAllByRole('menuitem')
+    expect(menu.getAttribute('aria-activedescendant')).toBe(menuItems[1].id)
+
+    const scrollSpy = vi.fn()
+    menuItems[3].scrollIntoView = scrollSpy
+    fireEvent.keyDown(window, { key: 'End' })
+    expect(menu.getAttribute('aria-activedescendant')).toBe(menuItems[3].id)
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' })
+
+    fireEvent.keyDown(window, { key: 'Home' })
+    expect(menu.getAttribute('aria-activedescendant')).toBe(menuItems[1].id)
+
+    // Move focus elsewhere temporarily and verify Escape returns focus to trigger button
+    const otherBtn = getByRole('button', { name: 'PopTrigger' })
+    otherBtn.focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(body.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(menuTrigger)
+
+    // Setting disabled while open closes Dropdown
+    fireEvent.click(menuTrigger)
+    expect(body.getByRole('menu')).toBeTruthy()
+    setDropDisabled(true)
+    expect(body.queryByRole('menu')).toBeNull()
+
+    // ContextMenu Home/End navigation
+    fireEvent.contextMenu(getByText('ContextZone'), { clientX: 40, clientY: 40 })
+    const ctxMenu = body.getByRole('menu')
+    const ctxItems = body.getAllByRole('menuitem')
+    fireEvent.keyDown(window, { key: 'End' })
+    expect(ctxMenu.getAttribute('aria-activedescendant')).toBe(ctxItems[1].id)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onLast).toHaveBeenCalledTimes(1)
+
+    // Popover disabled guard + Escape focus restore
+    const popTrigger = getByRole('button', { name: 'PopTrigger' })
+    fireEvent.click(popTrigger)
+    expect(body.queryByRole('dialog', { name: 'Popover' })).toBeNull()
+    setPopDisabled(false)
+    popTrigger.focus()
+    fireEvent.click(popTrigger)
+    expect(body.getByRole('dialog', { name: 'Popover' })).toBeTruthy()
+    menuTrigger.focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(body.queryByRole('dialog', { name: 'Popover' })).toBeNull()
+    expect(document.activeElement).toBe(popTrigger)
+  })
+
+  it('links MultiSelect to FormField context and supports disabled options & Home/End', async () => {
+    const [vals, setVals] = createSignal<string[]>(['b'])
+    const { container, getByRole } = render(() => (
+      <FormField label="Scopes" hint="Pick scopes" error="Must select">
+        <MultiSelect
+          values={vals()}
+          onChange={setVals}
+          options={[
+            { value: 'a', label: 'Disabled A', disabled: true },
+            { value: 'b', label: 'Beta' },
+            { value: 'c', label: 'Gamma' },
+            { value: 'd', label: 'Disabled D', disabled: true },
+          ]}
+        />
+      </FormField>
+    ))
+
+    const label = container.querySelector('label[for]') as HTMLLabelElement
+    const trigger = document.getElementById(label.htmlFor)!
+    expect(trigger).toBe(getByRole('combobox'))
+    expect(trigger.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(trigger.getAttribute('aria-describedby')!)?.textContent).toBe('Must select')
+
+    fireEvent.click(trigger)
+    await Promise.resolve()
+    const body = within(document.body)
+
+    // Clicking disabled option must not add it
+    fireEvent.click(body.getByRole('option', { name: 'Disabled A' }))
+    expect(vals()).toEqual(['b'])
+
+    // End jumps to last enabled ('c') and Enter toggles it
+    fireEvent.keyDown(window, { key: 'End' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(vals()).toEqual(['b', 'c'])
+
+    // Home jumps to first enabled ('b') and Enter unselects it
+    fireEvent.keyDown(window, { key: 'Home' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(vals()).toEqual(['c'])
+  })
+
+  it('supports AppShell collapseStorageKey, controlled collapsed & scrollMode="content"', () => {
+    const store = new Map<string, string>()
+    const memStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v) },
+      removeItem: (k: string) => { store.delete(k) },
+      clear: () => { store.clear() },
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() { return store.size },
+    }
+    vi.stubGlobal('localStorage', memStorage)
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memStorage })
+
+    const storageKey = 'cyrene-test-shell-collapsed'
+    window.localStorage.setItem(storageKey, 'true')
+    const onStorageChange = vi.fn()
+
+    const { container, unmount } = render(() => (
+      <AppShell
+        collapseStorageKey={storageKey}
+        onCollapsedChange={onStorageChange}
+        brand={<span>FullBrand</span>}
+        collapsedBrand={<span>Mini</span>}
+        nav={[{ id: 'home', label: 'Home', onClick: () => {} }]}
+      >
+        <p>Body</p>
+      </AppShell>
+    ))
+
+    const aside = container.querySelector('aside')!
+    expect(aside.className).toContain('w-16')
+    fireEvent.click(within(aside).getByRole('button', { name: '展开侧边栏' }))
+    expect(aside.className).toContain('w-(--sidebar-w)')
+    expect(window.localStorage.getItem(storageKey)).toBe('false')
+    expect(onStorageChange).toHaveBeenCalledWith(false)
+    unmount()
+    window.localStorage.removeItem(storageKey)
+
+    // Controlled collapsed + scrollMode="content"
+    const [ctrlCollapsed, setCtrlCollapsed] = createSignal(false)
+    const controlledView = render(() => (
+      <AppShell
+        collapsed={ctrlCollapsed()}
+        onCollapsedChange={setCtrlCollapsed}
+        scrollMode="content"
+        brand={<span>App</span>}
+        nav={[{ id: 'home', label: 'Home', onClick: () => {} }]}
+      >
+        <div style={{ height: '1200px' }}>Long Content</div>
+      </AppShell>
+    ))
+
+    const root = controlledView.container.firstElementChild as HTMLElement
+    expect(root.className).toContain('h-dvh')
+    expect(root.className).toContain('overflow-hidden')
+    const main = controlledView.container.querySelector('main') as HTMLElement
+    expect(main.className).toContain('overflow-y-auto')
+
+    fireEvent.click(within(controlledView.container.querySelector('aside')!).getByRole('button', { name: '收起侧边栏' }))
+    expect(ctrlCollapsed()).toBe(true)
+    expect(controlledView.container.querySelector('aside')!.className).toContain('w-16')
+
+    // In content scroll mode, scrolling <main> sets data-scrolled instead of window.scrollY
+    expect(root.getAttribute('data-scrolled')).toBeNull()
+    Object.defineProperty(main, 'scrollTop', { configurable: true, value: 30 })
+    fireEvent.scroll(main)
+    expect(root.getAttribute('data-scrolled')).toBe('true')
   })
 })

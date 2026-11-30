@@ -1,5 +1,5 @@
 import { For, type Component, type JSX, Show, createEffect, createSignal, onCleanup } from 'solid-js'
-import { IconInfo } from '../icons'
+import { InfoTip } from './Overlay'
 import type { BadgeTone } from './types'
 
 export interface CardProps {
@@ -140,8 +140,8 @@ export const StatCard: Component<StatCardProps> = props => (
         <div class="flex items-center gap-1.5 text-xs font-medium text-muted">
           <span class="truncate">{props.label}</span>
           <Show when={props.hint}>
-            <span class="inline-flex items-center text-faint" title={props.hint}>
-              <IconInfo size={12} />
+            <span onClick={e => e.stopPropagation()} class="inline-flex items-center">
+              <InfoTip text={props.hint!} />
             </span>
           </Show>
         </div>
@@ -173,7 +173,7 @@ export const StatCard: Component<StatCardProps> = props => (
 export interface DescriptionItem {
   label: string
   value: JSX.Element
-  span?: 1 | 2
+  span?: 1 | 2 | 3
 }
 
 export interface DescriptionsProps {
@@ -188,11 +188,17 @@ export const Descriptions: Component<DescriptionsProps> = props => {
     if (props.columns === 3) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
     return 'grid-cols-1 sm:grid-cols-2'
   }
+  const spanClass = (span?: 1 | 2 | 3) => {
+    if (props.columns === 1) return ''
+    if (props.columns === 3 && span === 3) return 'sm:col-span-2 lg:col-span-3'
+    if (span === 2 || span === 3) return 'sm:col-span-2'
+    return ''
+  }
   return (
     <dl class={`grid ${colsClass()} gap-x-4 gap-y-3 ${props.class ?? ''}`}>
       <For each={props.items}>
         {item => (
-          <div class={`min-w-0 rounded-xl border border-subtle/60 bg-surface-inset/50 px-3 py-2.5 ${item.span === 2 ? 'sm:col-span-2' : ''}`}>
+          <div class={`min-w-0 rounded-xl border border-subtle/60 bg-surface-inset/50 px-3 py-2.5 ${spanClass(item.span)}`}>
             <dt class="text-[11px] font-medium text-faint truncate">{item.label}</dt>
             <dd class="mt-1 text-xs font-medium text-foreground wrap-break-word">{item.value}</dd>
           </div>

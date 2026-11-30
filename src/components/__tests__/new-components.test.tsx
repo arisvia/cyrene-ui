@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js'
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library'
 import {
   Accordion,
+  BackToTop,
   Breadcrumb,
   Button,
   CircularProgress,
@@ -16,6 +17,7 @@ import {
   Pagination,
   Progress,
   RadioGroup,
+  SaveBar,
   StatCard,
   Table,
   Tabs,
@@ -309,5 +311,146 @@ describe('Table, CodeBlock, Accordion, StatCard, Descriptions, Divider & CopyBut
     await Promise.resolve()
     await Promise.resolve()
     expect(onCopied).not.toHaveBeenCalled()
+  })
+})
+
+describe('Phase 2 Surface, DataDisplay, Navigation & SaveBar/BackToTop enhancements', () => {
+  it('uses interactive InfoTip on StatCard without triggering card onClick, and supports Descriptions span={3}', () => {
+    const onCardClick = vi.fn()
+    const { container, getByRole, getByText } = render(() => (
+      <div>
+        <StatCard
+          label="Active Nodes"
+          value={42}
+          hint="Healthy edge nodes"
+          onClick={onCardClick}
+        />
+        <Descriptions
+          columns={3}
+          items={[
+            { label: 'One', value: 'v1', span: 1 },
+            { label: 'Two', value: 'v2', span: 2 },
+            { label: 'Full', value: 'v3', span: 3 },
+          ]}
+        />
+      </div>
+    ))
+
+    const tipBtn = getByRole('button', { name: 'Healthy edge nodes' })
+    fireEvent.click(tipBtn)
+    expect(onCardClick).not.toHaveBeenCalled()
+    expect(within(document.body).getByRole('tooltip').textContent).toContain('Healthy edge nodes')
+
+    fireEvent.click(getByText('Active Nodes'))
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+
+    const descCells = Array.from(container.querySelectorAll('dl > div'))
+    expect(descCells[0].className).not.toContain('col-span')
+    expect(descCells[1].className).toContain('sm:col-span-2')
+    expect(descCells[1].className).not.toContain('lg:col-span-3')
+    expect(descCells[2].className).toContain('sm:col-span-2')
+    expect(descCells[2].className).toContain('lg:col-span-3')
+  })
+
+  it('supports Table stickyHeader, maxHeight, selectedKey/isRowSelected & custom emptyState', () => {
+    const [rows, setRows] = createSignal([
+      { id: '1', name: 'Row 1' },
+      { id: '2', name: 'Row 2' },
+    ])
+    const { container, queryByText } = render(() => (
+      <Table
+        keyField="id"
+        data={rows()}
+        stickyHeader
+        maxHeight="240px"
+        selectedKey="2"
+        emptyState={<div>No matching nodes</div>}
+        columns={[{ key: 'name', header: 'Name', cell: r => r.name }]}
+      />
+    ))
+
+    const wrapper = container.firstElementChild as HTMLElement
+    expect(wrapper.style.maxHeight).toBe('240px')
+    expect(wrapper.className).toContain('overflow-y-auto')
+    expect(container.querySelector('thead')!.className).toContain('sticky')
+
+    const bodyRows = container.querySelectorAll('tbody tr')
+    expect(bodyRows[0].getAttribute('aria-selected')).toBe('false')
+    expect(bodyRows[1].getAttribute('aria-selected')).toBe('true')
+    expect(bodyRows[1].className).toContain('bg-accent/10')
+
+    setRows([])
+    expect(queryByText('No matching nodes')).toBeTruthy()
+  })
+
+  it('supports controlled Accordion with ARIA controls/labelledby and Tabs Home/End shortcuts', () => {
+    const [openIds, setOpenIds] = createSignal<string[]>(['a1'])
+    const [tab, setTab] = createSignal('t2')
+
+    const { getByRole, container } = render(() => (
+      <div>
+        <Accordion
+          openIds={openIds()}
+          onOpenChange={setOpenIds}
+          items={[
+            { id: 'a1', title: 'First Section', content: 'Content 1' },
+            { id: 'a2', title: 'Second Section', content: 'Content 2' },
+          ]}
+        />
+        <Tabs
+          value={tab()}
+          onChange={setTab}
+          items={[
+            { value: 't0', label: 'Disabled Start', disabled: true },
+            { value: 't1', label: 'Alpha' },
+            { value: 't2', label: 'Beta' },
+            { value: 't2b', label: 'Gamma' },
+            { value: 't3', label: 'Disabled End', disabled: true },
+          ]}
+        />
+      </div>
+    ))
+
+    const btn1 = getByRole('button', { name: 'First Section' })
+    const btn2 = getByRole('button', { name: 'Second Section' })
+    const region = container.querySelector('[role="region"]')!
+    expect(btn1.getAttribute('aria-expanded')).toBe('true')
+    expect(btn1.getAttribute('aria-controls')).toBe(region.id)
+    expect(region.getAttribute('aria-labelledby')).toBe(btn1.id)
+    expect(btn2.getAttribute('aria-controls')).toBeNull()
+
+    fireEvent.click(btn2)
+    expect(openIds()).toEqual(['a2'])
+
+    const tabBtns = container.querySelectorAll('[role="tab"]') as NodeListOf<HTMLButtonElement>
+    tabBtns[2].focus()
+    fireEvent.keyDown(tabBtns[2], { key: 'Home' })
+    expect(tab()).toBe('t1')
+
+    fireEvent.keyDown(tabBtns[1], { key: 'End' })
+    expect(tab()).toBe('t2b')
+  })
+
+  it('shifts BackToTop above active SaveBar to prevent bottom-right overlap', () => {
+    const [dirty, setDirty] = createSignal(false)
+    vi.stubGlobal('scrollY', 400)
+
+    const { container } = render(() => (
+      <>
+        <BackToTop threshold={100} />
+        <SaveBar show={dirty()} onSave={() => {}} />
+      </>
+    ))
+
+    const backBtn = container.querySelector('button[aria-label="回到顶部"]')!
+    const backWrapper = backBtn.parentElement!
+    expect(backWrapper.className).toContain('bottom-6')
+
+    setDirty(true)
+    expect(backWrapper.className).toContain('bottom-22')
+    expect(backWrapper.className).not.toContain('bottom-6')
+
+    setDirty(false)
+    expect(backWrapper.className).toContain('bottom-6')
   })
 })
