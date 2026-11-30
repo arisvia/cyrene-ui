@@ -98,6 +98,7 @@ export const Select: Component<SelectProps> = props => {
   const [search, setSearch] = createSignal('')
   const [activeIndex, setActiveIndex] = createSignal(0)
   const [popoverStyle, setPopoverStyle] = createSignal<Record<string, string>>({})
+  const [showSearch, setShowSearch] = createSignal(false)
   const listboxId = createUniqueId()
   let rootRef: HTMLDivElement | undefined
   let triggerRef: HTMLButtonElement | undefined
@@ -142,8 +143,9 @@ export const Select: Component<SelectProps> = props => {
     }
     const opts = untrack(filteredOptions)
     const currentIdx = opts.findIndex(o => !o.disabled && o.value === (props.value ?? ''))
-    setDisplayLimit(currentIdx >= INITIAL_LIMIT ? currentIdx + 10 : INITIAL_LIMIT)
-    setActiveIndex(currentIdx >= 0 ? currentIdx : findEdgeEnabledIndex(opts, 'first'))
+    const initialIdx = currentIdx >= 0 ? currentIdx : findEdgeEnabledIndex(opts, 'first')
+    setDisplayLimit(initialIdx >= INITIAL_LIMIT ? initialIdx + 10 : INITIAL_LIMIT)
+    setActiveIndex(initialIdx)
   }))
 
   createEffect(() => {
@@ -184,6 +186,7 @@ export const Select: Component<SelectProps> = props => {
     if (props.disabled) return
     if (!open()) {
       updatePosition()
+      setShowSearch(Boolean(props.searchable ?? props.options.length > 8))
       setOpen(true)
       queueMicrotask(() => {
         if (open()) (searchInputRef ?? triggerRef)?.focus()
@@ -228,23 +231,37 @@ export const Select: Component<SelectProps> = props => {
 
       if (props.disabled || (!rootRef?.contains(document.activeElement) && !popoverRef?.contains(document.activeElement))) return
 
-      const opts = visibleOptions()
+      // Navigate the full filtered list, not just the rendered window; grow the window on demand.
+      const opts = filteredOptions()
+      const reveal = (idx: number) => {
+        if (idx >= displayLimit()) setDisplayLimit(Math.min(opts.length, idx + 10))
+      }
       if (e.key === 'Tab') {
         closeAndFocus()
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
         const next = findNextEnabledIndex(opts, activeIndex(), 1)
-        if (next >= 0) setActiveIndex(next)
+        if (next >= 0) {
+          reveal(next)
+          setActiveIndex(next)
+        }
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
         const prev = findNextEnabledIndex(opts, activeIndex(), -1)
-        if (prev >= 0) setActiveIndex(prev)
+        if (prev >= 0) {
+          reveal(prev)
+          setActiveIndex(prev)
+        }
       } else if (e.key === 'Home' && e.target !== searchInputRef) {
         e.preventDefault()
         const first = findEdgeEnabledIndex(opts, 'first')
-        if (first >= 0) setActiveIndex(first)
+        if (first >= 0) {
+          reveal(first)
+          setActiveIndex(first)
+        }
       } else if (e.key === 'End' && e.target !== searchInputRef) {
         e.preventDefault()
+        setDisplayLimit(opts.length)
         const last = findEdgeEnabledIndex(opts, 'last')
         if (last >= 0) setActiveIndex(last)
       } else if (e.key === 'Enter' || (e.key === ' ' && e.target !== searchInputRef)) {
@@ -359,7 +376,7 @@ export const Select: Component<SelectProps> = props => {
             style={popoverStyle()}
             class="rounded-control glass-float p-1.5 flex flex-col gap-1 overflow-hidden animate-fade-in"
           >
-            <Show when={props.searchable ?? props.options.length > 8}>
+            <Show when={showSearch()}>
               <div class="shrink-0 px-1 pt-0.5 pb-1 border-b border-subtle/60">
                 <input
                   ref={searchInputRef}
@@ -1114,6 +1131,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
   const [search, setSearch] = createSignal('')
   const [activeIndex, setActiveIndex] = createSignal(0)
   const [popoverStyle, setPopoverStyle] = createSignal<Record<string, string>>({})
+  const [showSearch, setShowSearch] = createSignal(false)
   const listboxId = createUniqueId()
   let rootRef: HTMLDivElement | undefined
   let triggerRef: HTMLButtonElement | undefined
@@ -1176,6 +1194,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
     if (props.disabled) return
     if (!open()) {
       updatePosition()
+      setShowSearch(Boolean(props.searchable ?? props.options.length > 6))
       setOpen(true)
       queueMicrotask(() => {
         if (open()) (searchInputRef ?? triggerRef)?.focus()
@@ -1358,7 +1377,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
             style={popoverStyle()}
             class="rounded-control glass-float p-1.5 flex flex-col gap-1 overflow-hidden animate-fade-in"
           >
-            <Show when={props.searchable ?? props.options.length > 6}>
+            <Show when={showSearch()}>
               <div class="shrink-0 px-1 pt-0.5 pb-1 border-b border-subtle/60">
                 <input
                   ref={searchInputRef}
