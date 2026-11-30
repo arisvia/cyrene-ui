@@ -633,6 +633,14 @@ describe('Phase 2 FormField context & input/selection enhancements', () => {
     const body = within(document.body)
     const searchInput = body.getByPlaceholderText('搜索选项...') as HTMLInputElement
     expect(searchInput).toBeTruthy()
+    // Home/End inside search input must not hijack cursor navigation
+    searchInput.focus()
+    const initialActive = combo.getAttribute('aria-activedescendant')
+    const endAllowed = fireEvent.keyDown(searchInput, { key: 'End' })
+    expect(endAllowed).toBe(true)
+    expect(combo.getAttribute('aria-activedescendant')).toBe(initialActive)
+
+    combo.focus()
     fireEvent.keyDown(window, { key: 'End' })
     fireEvent.keyDown(window, { key: 'Enter' })
     // Last enabled is 'c' because 'd' is disabled

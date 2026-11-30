@@ -239,11 +239,11 @@ export const Select: Component<SelectProps> = props => {
         e.preventDefault()
         const prev = findNextEnabledIndex(opts, activeIndex(), -1)
         if (prev >= 0) setActiveIndex(prev)
-      } else if (e.key === 'Home') {
+      } else if (e.key === 'Home' && e.target !== searchInputRef) {
         e.preventDefault()
         const first = findEdgeEnabledIndex(opts, 'first')
         if (first >= 0) setActiveIndex(first)
-      } else if (e.key === 'End') {
+      } else if (e.key === 'End' && e.target !== searchInputRef) {
         e.preventDefault()
         const last = findEdgeEnabledIndex(opts, 'last')
         if (last >= 0) setActiveIndex(last)
@@ -1176,7 +1176,6 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
     if (props.disabled) return
     if (!open()) {
       updatePosition()
-      setActiveIndex(findEdgeEnabledIndex(filteredOptions(), 'first'))
       setOpen(true)
       queueMicrotask(() => {
         if (open()) (searchInputRef ?? triggerRef)?.focus()
@@ -1185,6 +1184,11 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
       closeAndFocus()
     }
   }
+
+  createEffect(on([search, open], ([_q, isOpen]) => {
+    if (!isOpen) return
+    setActiveIndex(findEdgeEnabledIndex(untrack(filteredOptions), 'first'))
+  }))
 
   createEffect(() => {
     if (!open()) return
@@ -1218,11 +1222,11 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         e.preventDefault()
         const prev = findNextEnabledIndex(opts, activeIndex(), -1)
         if (prev >= 0) setActiveIndex(prev)
-      } else if (e.key === 'Home') {
+      } else if (e.key === 'Home' && e.target !== searchInputRef) {
         e.preventDefault()
         const first = findEdgeEnabledIndex(opts, 'first')
         if (first >= 0) setActiveIndex(first)
-      } else if (e.key === 'End') {
+      } else if (e.key === 'End' && e.target !== searchInputRef) {
         e.preventDefault()
         const last = findEdgeEnabledIndex(opts, 'last')
         if (last >= 0) setActiveIndex(last)
@@ -1270,77 +1274,58 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         } ${effectiveInvalid() ? 'border-danger!' : ''} ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
       >
         <div class="flex-1 min-w-0 flex items-center flex-wrap gap-1">
-          <Show
-            when={selectedOptions().length > 0}
-            fallback={
-              <button
-                ref={triggerRef}
-                id={effectiveId()}
-                type="button"
-                role="combobox"
-                aria-expanded={open()}
-                aria-haspopup="listbox"
-                aria-controls={open() ? listboxId : undefined}
-                aria-activedescendant={activeDescendantId()}
-                aria-invalid={effectiveInvalid() || undefined}
-                aria-describedby={effectiveDescribedBy()}
-                aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
-                disabled={props.disabled}
-                onClick={e => {
-                  e.stopPropagation()
-                  toggleOpen()
-                }}
-                class="w-full text-left bg-transparent border-none p-0 text-faint truncate cursor-pointer disabled:cursor-not-allowed outline-none"
-              >
-                {props.placeholder ?? messages().selectedCount(0)}
-              </button>
+          <For each={selectedOptions().slice(0, maxTags())}>
+            {opt => (
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-[11px] font-medium text-foreground max-w-36">
+                <span class="truncate">{opt.label}</span>
+                <Show when={!props.disabled}>
+                  <button
+                    type="button"
+                    aria-label={`${messages().clear} ${opt.label}`}
+                    onClick={e => {
+                      e.stopPropagation()
+                      toggleValue(opt.value)
+                    }}
+                    class="text-faint hover:text-danger transition-colors cursor-pointer"
+                  >
+                    <IconClose size={10} />
+                  </button>
+                </Show>
+              </span>
+            )}
+          </For>
+          <Show when={selectedOptions().length > maxTags()}>
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-accent/15 text-accent font-medium">
+              +{selectedOptions().length - maxTags()}
+            </span>
+          </Show>
+          <button
+            ref={triggerRef}
+            id={effectiveId()}
+            type="button"
+            role="combobox"
+            aria-expanded={open()}
+            aria-haspopup="listbox"
+            aria-controls={open() ? listboxId : undefined}
+            aria-activedescendant={activeDescendantId()}
+            aria-invalid={effectiveInvalid() || undefined}
+            aria-describedby={effectiveDescribedBy()}
+            aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
+            disabled={props.disabled}
+            onClick={e => {
+              e.stopPropagation()
+              toggleOpen()
+            }}
+            class={
+              selectedOptions().length > 0
+                ? 'sr-only'
+                : 'w-full text-left bg-transparent border-none p-0 text-faint truncate cursor-pointer disabled:cursor-not-allowed outline-none'
             }
           >
-            <For each={selectedOptions().slice(0, maxTags())}>
-              {opt => (
-                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-inset border border-subtle text-[11px] font-medium text-foreground max-w-36">
-                  <span class="truncate">{opt.label}</span>
-                  <Show when={!props.disabled}>
-                    <button
-                      type="button"
-                      aria-label={`${messages().clear} ${opt.label}`}
-                      onClick={e => {
-                        e.stopPropagation()
-                        toggleValue(opt.value)
-                      }}
-                      class="text-faint hover:text-danger transition-colors cursor-pointer"
-                    >
-                      <IconClose size={10} />
-                    </button>
-                  </Show>
-                </span>
-              )}
-            </For>
-            <Show when={selectedOptions().length > maxTags()}>
-              <span class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-accent/15 text-accent font-medium">
-                +{selectedOptions().length - maxTags()}
-              </span>
+            <Show when={selectedOptions().length === 0}>
+              {props.placeholder ?? messages().selectedCount(0)}
             </Show>
-            <button
-              ref={triggerRef}
-              id={effectiveId()}
-              type="button"
-              role="combobox"
-              aria-expanded={open()}
-              aria-haspopup="listbox"
-              aria-controls={open() ? listboxId : undefined}
-              aria-activedescendant={activeDescendantId()}
-              aria-invalid={effectiveInvalid() || undefined}
-              aria-describedby={effectiveDescribedBy()}
-              aria-label={props.ariaLabel || props.placeholder || messages().selectedCount(props.values.length)}
-              disabled={props.disabled}
-              onClick={e => {
-                e.stopPropagation()
-                toggleOpen()
-              }}
-              class="sr-only"
-            />
-          </Show>
+          </button>
         </div>
 
         <div class="flex items-center gap-1 shrink-0">
@@ -1379,10 +1364,7 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
                   ref={searchInputRef}
                   type="text"
                   value={search()}
-                  onInput={e => {
-                    setSearch(e.currentTarget.value)
-                    setActiveIndex(0)
-                  }}
+                  onInput={e => setSearch(e.currentTarget.value)}
                   placeholder={messages().searchOptions}
                   aria-label={messages().searchOptions}
                   class="ui-field w-full px-2.5 py-1.5 text-xs rounded-md"

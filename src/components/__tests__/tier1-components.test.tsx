@@ -692,8 +692,8 @@ describe('Phase 2 Overlay guards, menu accessibility, MultiSelect & AppShell enh
     expect(document.activeElement).toBe(popTrigger)
   })
 
-  it('links MultiSelect to FormField context and supports disabled options & Home/End', async () => {
-    const [vals, setVals] = createSignal<string[]>(['b'])
+  it('links MultiSelect to FormField context, preserves combobox focus on 0<->1 transitions, and supports disabled options & Home/End', async () => {
+    const [vals, setVals] = createSignal<string[]>([])
     const { container, getByRole } = render(() => (
       <FormField label="Scopes" hint="Pick scopes" error="Must select">
         <MultiSelect
@@ -715,23 +715,35 @@ describe('Phase 2 Overlay guards, menu accessibility, MultiSelect & AppShell enh
     expect(trigger.getAttribute('aria-invalid')).toBe('true')
     expect(document.getElementById(trigger.getAttribute('aria-describedby')!)?.textContent).toBe('Must select')
 
+    trigger.focus()
     fireEvent.click(trigger)
     await Promise.resolve()
     const body = within(document.body)
 
     // Clicking disabled option must not add it
     fireEvent.click(body.getByRole('option', { name: 'Disabled A' }))
+    expect(vals()).toEqual([])
+
+    // Selecting first item (0 -> 1) keeps combobox DOM node & keyboard focus intact
+    fireEvent.keyDown(window, { key: 'Enter' })
     expect(vals()).toEqual(['b'])
+    expect(getByRole('combobox')).toBe(trigger)
+    expect(document.activeElement).toBe(trigger)
 
     // End jumps to last enabled ('c') and Enter toggles it
     fireEvent.keyDown(window, { key: 'End' })
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(vals()).toEqual(['b', 'c'])
 
-    // Home jumps to first enabled ('b') and Enter unselects it
+    // Home jumps to first enabled ('b') and Enter unselects it; End unselects 'c' (1 -> 0) keeping focus
     fireEvent.keyDown(window, { key: 'Home' })
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(vals()).toEqual(['c'])
+    fireEvent.keyDown(window, { key: 'End' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(vals()).toEqual([])
+    expect(getByRole('combobox')).toBe(trigger)
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('supports AppShell collapseStorageKey, controlled collapsed & scrollMode="content"', () => {
