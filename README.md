@@ -9,7 +9,7 @@ Install directly from GitHub Release Tags:
 ```json
 {
   "dependencies": {
-    "cyrene-ui": "github:arisvia/cyrene-ui#v0.1.0"
+    "cyrene-ui": "github:arisvia/cyrene-ui#v0.2.0"
   }
 }
 ```

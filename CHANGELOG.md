@@ -2,6 +2,20 @@
 
 所有显著变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.0] - 2026-11-30
+
+### Added
+- **表单上下文联动与输入选型增强**：新增 `FormFieldContext`，支持 `FormField` 自动向子级 `Input`/`Textarea`/`NumberInput`/`Select`/`MultiSelect`/`TagInput`/`Slider`/`Switch`/`Checkbox` 关联 `id`、`aria-describedby` 与 `aria-invalid`；`Input`/`Textarea` 补全 `ref`、`onChange`、`autoComplete`、`spellCheck`、`maxLength`、`inputMode`、`enterKeyHint`、`pattern`、`autoFocus`、`resize`；`Select`/`MultiSelect` 新增单选项 `disabled` 与 `Home`/`End` 快捷键，`Select` 支持显式 `searchable` 与 `clearable`；`Segmented` 支持单项 `disabled` 与 `Home`/`End`；`Switch` 支持 `label`/`class`/`id`；`TagInput` 支持 `splitOnPaste`。
+- **外壳、数据展示与导航能力扩展**：`AppShell` 新增 `backgroundLayer`、`renderNavLink`、`stickyTopBar`、`breakpoint`、受控 `collapsed` / `onCollapsedChange`、`collapseStorageKey` 与 `scrollMode?: 'window' | 'content'`；`Pagination` 新增 `compact` 紧凑模式；`Table` 新增 `stickyHeader`、`maxHeight`、`selectedKey`、`isRowSelected` 与自定义 `emptyState`；`Accordion` 支持受控 `openIds` / `onOpenChange` 与区域无障碍关联；`Descriptions` 支持 `span: 3`；`Modal`/`Drawer` 新增 `closeOnBackdrop` / `closeOnEscape`；`Dropdown`/`Popover` 新增 `disabled` 与 `Escape` 焦点恢复，`MenuPanel` 补充 `aria-activedescendant` 与活动项滚动；`Tabs` 支持 `Home`/`End`；`BackToTop` 在 `SaveBar` 显示期间自动上移避让；`CopyButton` 支持自定义 `title`。
+- **可选字体 Peer 依赖声明**：`package.json` 通过 `peerDependenciesMeta` 将 `@fontsource-variable/*` 标记为可选 `peerDependencies`。
+
+### Changed
+- **指标卡提示升级**：`StatCard` 的 `hint` 提示从原生 `title` 属性升级为交互式 `InfoTip`，并阻止点击冒泡以避免误触可点击卡片。
+
+### Fixed
+- **主题氛围与首屏初始化**：移除 `.app-ambient` 多余的 `hue-rotate` 滤镜并提升 `.light` 模式氛围透明度至 `0.18`；修复 `theme-init.js` 与 `generateThemeInitScript` 在 `surfaceAlpha === 0` 时被跳过的问题，完善 `.custom-background` 下后代 `[data-scrolled='true'] .glass-sticky` 吸顶样式。
+- **浮层、分段器、表单与表格稳定性**：重构 `Tooltip` 基于实测尺寸动态上下/左右翻转、视口夹紧、`Escape` 关闭、`aria-describedby` 与触控切换；分离 `Segmented` 外层滚动容器与内层滑块定位轨道，追踪文本/尺寸/WebFont 加载并透传 `MouseEvent`；引入共享 `overlayStack`（引用计数 `overflow` 锁、LIFO `Escape` 栈与防渗透屏障）统一管理 `Modal`/`Drawer`/`Popover`/`Dropdown`/`ContextMenu`/`Tooltip`/`ModalHost`/`CommandPalette`；修复 `Select` 搜索回车/关闭重置/虚拟加载与 `MultiSelect` 0↔N 切换失焦、嵌套交互元素及搜索 `Home`/`End` 冲突；修复 `TabTransition` 快照重复 ID/单选 `name`、`FileUpload` 同文件重选、`NumberInput` 回退清零与多处 IME `isComposing` 误触发、`Table` `keyField` 行复用与交互子元素点击冒泡、`CopyButton` 卸载清理及 `Input`/`Textarea` 空事件回调问题。
+
 ## [0.1.0] - 2026-11-28
 
 ### Added
