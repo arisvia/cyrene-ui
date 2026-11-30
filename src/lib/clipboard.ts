@@ -15,6 +15,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   if (typeof document === 'undefined') return false
 
   try {
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const textarea = document.createElement('textarea')
     textarea.value = text
     textarea.style.position = 'fixed'
@@ -24,8 +25,14 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     document.body.appendChild(textarea)
     textarea.focus()
     textarea.select()
-    const success = document.execCommand('copy')
-    document.body.removeChild(textarea)
+    let success = false
+    try {
+      success = document.execCommand('copy')
+    } finally {
+      textarea.remove()
+      // Keep keyboard focus where the user was instead of dropping it to <body>.
+      if (prevFocus?.isConnected) prevFocus.focus()
+    }
     return success
   } catch {
     return false

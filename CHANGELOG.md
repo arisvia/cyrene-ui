@@ -2,6 +2,11 @@
 
 所有显著变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Fixed
+- **其他**：`formatBytes` 修复小数字节负单位索引与 1024 舍入越界；`copyToClipboard` 回退路径恢复原焦点并确保临时 textarea 清理。
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
