@@ -255,6 +255,59 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
   const isPill = () => props.variant === 'pill'
   const isMd = () => props.size === 'md'
   const tabMap = new Map<T, HTMLButtonElement>()
+  const [thumb, setThumb] = createSignal<{ left: number; width: number }>({ left: 0, width: 0 })
+  let trackRef: HTMLDivElement | undefined
+  let disposed = false
+  const ro = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(() => {
+      if (!disposed) updateThumb()
+    })
+    : undefined
+
+  function updateThumb() {
+    if (!isPill()) return
+    const btn = tabMap.get(props.value)
+    if (btn && btn.offsetWidth > 0) {
+      const next = { left: btn.offsetLeft, width: btn.offsetWidth }
+      setThumb(prev => (prev.left === next.left && prev.width === next.width ? prev : next))
+    } else {
+      setThumb(prev => (prev.left === 0 && prev.width === 0 ? prev : { left: 0, width: 0 }))
+    }
+  }
+
+  createEffect(() => {
+    props.value
+    props.variant
+    props.size
+    for (const item of props.items) {
+      item.value
+      item.label
+      item.icon
+      item.badge
+      item.disabled
+    }
+    queueMicrotask(() => {
+      if (!disposed) updateThumb()
+    })
+  })
+
+  onMount(() => {
+    updateThumb()
+    if (ro && trackRef) ro.observe(trackRef)
+    const fonts = typeof document !== 'undefined' ? (document as Document & { fonts?: FontFaceSet }).fonts : undefined
+    const onSync = () => {
+      if (!disposed) updateThumb()
+    }
+    fonts?.ready?.then(onSync).catch(() => {})
+    fonts?.addEventListener?.('loadingdone', onSync)
+    window.addEventListener('resize', onSync)
+    onCleanup(() => {
+      disposed = true
+      ro?.disconnect()
+      fonts?.removeEventListener?.('loadingdone', onSync)
+      window.removeEventListener('resize', onSync)
+    })
+  })
 
   function selectEnabled(targetPos: 'first' | 'last' | number, currentIdx?: number) {
     const enabled = props.items
@@ -277,74 +330,91 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
     }
   }
 
-  return (
-    <div
-      role="tablist"
-      class={`${
-        isPill()
-          ? 'inline-flex flex-nowrap max-w-full overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-xl bg-surface-inset border border-subtle'
-          : 'flex items-center gap-1 border-b border-subtle overflow-x-auto no-scrollbar'
-      } ${props.class ?? ''}`}
-    >
-      <For each={props.items}>
-        {(item, idx) => {
-          let btnEl: HTMLButtonElement | undefined
-          onCleanup(() => {
-            if (btnEl && tabMap.get(item.value) === btnEl) tabMap.delete(item.value)
-          })
-          const active = () => props.value === item.value
-          return (
-            <button
-              ref={el => {
-                btnEl = el
-                tabMap.set(item.value, el)
-              }}
-              type="button"
-              role="tab"
-              aria-selected={active()}
-              disabled={item.disabled}
-              onClick={() => !item.disabled && props.onChange(item.value)}
-              onKeyDown={e => {
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  selectEnabled(1, idx())
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault()
-                  selectEnabled(-1, idx())
-                } else if (e.key === 'Home') {
-                  e.preventDefault()
-                  selectEnabled('first')
-                } else if (e.key === 'End') {
-                  e.preventDefault()
-                  selectEnabled('last')
-                }
-              }}
-              class={`ui-control inline-flex items-center gap-1.5 whitespace-nowrap font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                isMd() ? 'px-4 py-2 text-sm' : 'px-3 py-1.5 text-xs'
-              } ${
-                isPill()
-                  ? `rounded-lg border ${active() ? 'glass-segment text-foreground' : 'border-transparent text-muted hover:text-foreground hover:bg-hover'}`
-                  : `border-b-2 -mb-px ${
-                      active()
-                        ? 'border-accent text-accent'
-                        : 'border-transparent text-muted hover:text-foreground hover:border-glass-border-hover'
-                    }`
-              }`}
-            >
-              <Show when={item.icon}>
-                <span class="shrink-0">{item.icon}</span>
-              </Show>
-              <span>{item.label}</span>
-              <Show when={item.badge !== undefined}>
-                <span class="text-3xs font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
-                  {item.badge}
-                </span>
-              </Show>
-            </button>
-          )
+  const tabButton = (item: TabItem<T>, idx: () => number) => {
+    let btnEl: HTMLButtonElement | undefined
+    onCleanup(() => {
+      if (btnEl && tabMap.get(item.value) === btnEl) tabMap.delete(item.value)
+      if (btnEl) ro?.unobserve(btnEl)
+    })
+    const active = () => props.value === item.value
+    return (
+      <button
+        ref={el => {
+          btnEl = el
+          tabMap.set(item.value, el)
+          if (isPill()) ro?.observe(el)
         }}
-      </For>
-    </div>
+        type="button"
+        role="tab"
+        aria-selected={active()}
+        disabled={item.disabled}
+        onClick={() => !item.disabled && props.onChange(item.value)}
+        onKeyDown={e => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault()
+            selectEnabled(1, idx())
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault()
+            selectEnabled(-1, idx())
+          } else if (e.key === 'Home') {
+            e.preventDefault()
+            selectEnabled('first')
+          } else if (e.key === 'End') {
+            e.preventDefault()
+            selectEnabled('last')
+          }
+        }}
+        class={`ui-control inline-flex items-center gap-1.5 whitespace-nowrap font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+          isMd() ? 'px-4 py-2 text-sm' : 'px-3 py-1.5 text-xs'
+        } ${
+          isPill()
+            ? `relative z-raised rounded-lg border ${
+                active()
+                  ? `${thumb().width === 0 ? 'glass-segment' : 'border-transparent'} text-foreground`
+                  : 'border-transparent text-muted hover:text-foreground hover:bg-hover'
+              }`
+            : `border-b-2 -mb-px ${
+                active()
+                  ? 'border-accent text-accent'
+                  : 'border-transparent text-muted hover:text-foreground hover:border-glass-border-hover'
+              }`
+        }`}
+      >
+        <Show when={item.icon}>
+          <span class="shrink-0">{item.icon}</span>
+        </Show>
+        <span>{item.label}</span>
+        <Show when={item.badge !== undefined}>
+          <span class="text-3xs font-mono px-1.5 py-0.5 rounded-full bg-surface-inset text-muted border border-subtle/50">
+            {item.badge}
+          </span>
+        </Show>
+      </button>
+    )
+  }
+
+  return (
+    <Show
+      when={isPill()}
+      fallback={
+        <div role="tablist" class={`flex items-center gap-1 border-b border-subtle overflow-x-auto no-scrollbar ${props.class ?? ''}`}>
+          <For each={props.items}>{(item, idx) => tabButton(item, idx)}</For>
+        </div>
+      }
+    >
+      <div class={`inline-flex max-w-full overflow-x-auto no-scrollbar rounded-xl bg-surface-inset border border-subtle select-none ${props.class ?? ''}`}>
+        <div ref={trackRef} role="tablist" class="relative flex flex-nowrap items-center gap-1 p-1 min-w-full w-max">
+          <Show when={thumb().width > 0}>
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute top-1 bottom-1 rounded-lg glass-segment transition-[left,width] duration-200 ease-(--ease-out-expo)"
+              style={{ left: `${thumb().left}px`, width: `${thumb().width}px` }}
+            />
+          </Show>
+          <For each={props.items}>{(item, idx) => tabButton(item, idx)}</For>
+        </div>
+      </div>
+    </Show>
   )
 }
 
