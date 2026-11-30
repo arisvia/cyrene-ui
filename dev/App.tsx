@@ -125,7 +125,7 @@ export default function App() {
             sticky
             title="Cyrene UI Showcase"
             subtitle="Shared Liquid Glass Solid.js + Tailwind CSS v4 component library"
-            badge={<Badge tone="indigo">v0.1.0</Badge>}
+            badge={<Badge tone="indigo">v{__APP_VERSION__}</Badge>}
             actions={
               <div class="flex items-center gap-2 flex-wrap">
                 <Button size="sm" variant="secondary" onClick={() => setCmdOpen(true)}>
