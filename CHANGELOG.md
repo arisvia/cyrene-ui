@@ -4,9 +4,10 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
 ### Fixed
 - **浮层焦点与键盘可达性**：引入共享对话框层级栈（`pushDialogLayer`），嵌套 `Modal`/`Drawer`/`ModalHost`/`CommandPalette` 时仅最顶层拦截 Tab 与方向键/Enter，修复底层对话框劫持顶层按键与焦点的问题；`CommandPalette` 补齐焦点陷阱并在关闭时正确恢复焦点（含焦点位于选项按钮时）；`Modal`/`Drawer`/`ModalHost` 关闭时不再抢回 `onClose` 已转移的焦点，`ModalHost` 队列切换不再窃取上层浮层焦点、会话结束重置焦点记忆；`Dropdown`/`ContextMenu` 键盘处理增加 IME 与 `defaultPrevented` 守卫；`ContextMenu` 随外部滚动关闭（内部滚动豁免）。
-- **浮层菜单健壮性**：`Dropdown`/`ContextMenu` 键盘处理增加 IME 与 `defaultPrevented` 守卫；`ContextMenu` 随外部滚动关闭（内部滚动豁免）。
 - **浮层定位**：菜单/Popover 在极小视口下对 120px 最小高度做锚点夹紧，不再溢出屏幕；`Dropdown`/`Popover` 通过 rAF 锚点追踪响应纯布局位移（如 SaveBar 出现导致 BackToTop 上移）。
 - **Toast**：重复推送同类 toast 复用既有对象（键控行稳定），悬停暂停期间保持暂停、不再在光标下自动消失；前序 toast 过期不再使已聚焦的关闭按钮错指到其他 toast。
 - **主题**：`THEME_COLOR_OPTIONS` cyan/mint 色板与 CSS 令牌对齐（#06b6d4/#2dd4bf）；View Transition 快速连切时旧过渡不再清除新过渡的坐标变量，`ready` 拒绝已捕获；`theme-init.js` 与生成脚本对存储 dark 模式移除硬编码 `light` 类。
@@ -19,10 +20,16 @@
 - **外壳**：视口跨越断点进入桌面布局时自动关闭移动端抽屉，释放滚动锁。
 - **分页**：越界页码统一按夹紧值展示摘要/高亮/箭头禁用态。
 - **Card**：ref 收敛为回调形式（原元素写回在 Solid 代理 props 下无效或抛错）。
+- **Divider**：垂直分隔线仅在未传 `class` 时默认 `self-stretch`，显式高度类（如 `h-5`）不再被拉伸覆盖，修复 flex 行内贯穿整行的显示问题。
 
 ### Added
 - **外壳滚动持久化**：`AppShell` 新增 `scrollStorageKey`，content 模式持久化 `<main>` scrollTop、window 模式持久化 scrollY 至 sessionStorage，重挂载时恢复；卸载时兜底落盘且不因布局未就绪而清空已存偏移。
 - **Select/MultiSelect typeahead**：按 APG listbox 模式支持可打印字符前缀匹配——500ms 内累积多字符、重复单字符循环跳转、关闭态 Select 首字符直接打开并高亮；搜索框聚焦时不拦截输入，菜单关闭时重置缓冲。
+- **设计 Token 层**：`theme.css` 新增字号（`text-3xs`/`text-2xs`）、圆角（`rounded-box/chip/control/card`）、浮层几何与语义 z-index 阶梯（`z-raised`…`z-tooltip`）、动效时长（`--duration-fast/slow/theme`、`--ease-theme`）令牌；新增 `src/lib/tokens.ts` TS 侧镜像（`zIndex`/`duration`/几何常量）供内联样式与定位数学使用，并以同步守卫测试防止 TS↔CSS 漂移；组件层硬编码 px/z-index/时长字面量全部替换为令牌。
+- **Showcase 自动部署**：新增 GitHub Actions 工件方案 Pages 工作流（configure/upload/deploy-pages），推送 `main` 即自动构建并发布组件展示站；展示站版本号经 Vite `define` 从 `package.json` 注入。
+
+### Changed
+- **Tabs pill 变体升级为玻璃滑块风格**：与 `Segmented` 一致的 `glass-segment` 滑动指示器，ResizeObserver/字体加载/窗口缩放实时追踪位置；保留 underline 变体与 `Home`/`End`/方向键导航。
 
 ## [0.2.0] - 2026-11-30
 
