@@ -48,6 +48,40 @@ function findEdgeEnabledIndex(items: ReadonlyArray<{ disabled?: boolean }>, edge
   return -1
 }
 
+/** APG listbox typeahead: printable chars accumulate within 500ms and jump to the next prefix match. */
+function createTypeaheadState() {
+  let buffer = ''
+  let lastTime = 0
+  return {
+    match(
+      e: KeyboardEvent,
+      items: ReadonlyArray<{ label: string; disabled?: boolean }>,
+      activeIndex: number,
+    ): number {
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return -1
+      const char = e.key.toLowerCase()
+      if (char === ' ' && buffer === '') return -1
+      const now = Date.now()
+      buffer = now - lastTime > 500 ? char : buffer + char
+      lastTime = now
+      // Repeating the same char cycles single-char matches; otherwise search after the active item.
+      const cycling = buffer.length > 1 && buffer.split('').every(c => c === buffer[0])
+      const query = cycling ? buffer[0] : buffer
+      const start = cycling || buffer.length === 1 ? activeIndex + 1 : activeIndex
+      for (let step = 0; step < items.length; step++) {
+        const idx = (start + step + items.length) % items.length
+        const item = items[idx]
+        if (item && !item.disabled && item.label.toLowerCase().startsWith(query)) return idx
+      }
+      return -1
+    },
+    reset() {
+      buffer = ''
+      lastTime = 0
+    },
+  }
+}
+
 function computeFloatingBoxStyle(rect: DOMRect, align?: 'left' | 'right'): Record<string, string> {
   const margin = 8
   const maxWidth = Math.max(0, Math.min(520, window.innerWidth - margin * 2))
@@ -206,6 +240,10 @@ export const Select: Component<SelectProps> = props => {
   }
 
   onMount(() => {
+    const typeahead = createTypeaheadState()
+    createEffect(() => {
+      if (!open()) typeahead.reset()
+    })
     const handleOutsideClick = (e: MouseEvent | PointerEvent) => {
       if (!open()) return
       const target = e.target as Node
@@ -222,9 +260,19 @@ export const Select: Component<SelectProps> = props => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isComposingEvent(e)) return
       if (!open()) {
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') && rootRef?.contains(document.activeElement)) {
-          e.preventDefault()
-          toggleOpen()
+        if (rootRef?.contains(document.activeElement)) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
+            e.preventDefault()
+            toggleOpen()
+            return
+          }
+          const idx = typeahead.match(e, filteredOptions(), activeIndex())
+          if (idx >= 0) {
+            e.preventDefault()
+            toggleOpen()
+            setDisplayLimit(Math.min(filteredOptions().length, Math.max(INITIAL_LIMIT, idx + 10)))
+            setActiveIndex(idx)
+          }
         }
         return
       }
@@ -268,6 +316,13 @@ export const Select: Component<SelectProps> = props => {
         if (e.target instanceof HTMLElement && e.target.closest('[role="option"]')) return
         e.preventDefault()
         commitOption(opts[activeIndex()])
+      } else if (e.target !== searchInputRef) {
+        const idx = typeahead.match(e, opts, activeIndex())
+        if (idx >= 0) {
+          e.preventDefault()
+          reveal(idx)
+          setActiveIndex(idx)
+        }
       }
     }
 
@@ -1235,6 +1290,10 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
   })
 
   onMount(() => {
+    const typeahead = createTypeaheadState()
+    createEffect(() => {
+      if (!open()) typeahead.reset()
+    })
     const onPointerDown = (e: PointerEvent) => {
       if (!open()) return
       const target = e.target as Node
@@ -1267,6 +1326,12 @@ export const MultiSelect: Component<MultiSelectProps> = props => {
         if (e.target instanceof HTMLElement && e.target.closest('[role="option"]')) return
         e.preventDefault()
         toggleValue(opts[activeIndex()].value)
+      } else if (e.target !== searchInputRef) {
+        const idx = typeahead.match(e, opts, activeIndex())
+        if (idx >= 0) {
+          e.preventDefault()
+          setActiveIndex(idx)
+        }
       }
     }
     const sync = (e: Event) => {

@@ -22,6 +22,7 @@
 
 ### Added
 - **外壳滚动持久化**：`AppShell` 新增 `scrollStorageKey`，content 模式持久化 `<main>` scrollTop、window 模式持久化 scrollY 至 sessionStorage，重挂载时恢复；卸载时兜底落盘且不因布局未就绪而清空已存偏移。
+- **Select/MultiSelect typeahead**：按 APG listbox 模式支持可打印字符前缀匹配——500ms 内累积多字符、重复单字符循环跳转、关闭态 Select 首字符直接打开并高亮；搜索框聚焦时不拦截输入，菜单关闭时重置缓冲。
 
 ## [0.2.0] - 2026-11-30
 
