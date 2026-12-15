@@ -1,4 +1,6 @@
-# cyrene-ui
+![Cyrene UI](docs/assets/banner.jpg)
+
+# Cyrene UI
 
 Shared Liquid Glass **Solid.js + Tailwind CSS v4** component library for `cyrene-*` apps.
 
